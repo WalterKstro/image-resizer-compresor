@@ -5,7 +5,10 @@ import type { Profile, ProfileFormat } from '../types/profile'
 
 const { profiles, createProfile, updateProfile, deleteProfile } = useProfiles()
 
-const FORMATS: ProfileFormat[] = ['jpeg', 'png', 'webp', 'avif']
+const FORMAT_OPTIONS = (['jpeg', 'png', 'webp', 'avif'] as ProfileFormat[]).map((format) => ({
+  label: format.toUpperCase(),
+  value: format,
+}))
 
 function emptyForm() {
   return { name: '', maxWidth: 1920, maxHeight: 1080, format: 'jpeg' as ProfileFormat, compressionLevel: 80 }
@@ -48,55 +51,110 @@ function submit() {
 </script>
 
 <template>
-  <section>
-    <h2>Profiles</h2>
+  <form data-testid="profile-form" @submit.prevent="submit">
+    <div class="field">
+      <label for="profile-name">Name</label>
+      <InputText id="profile-name" name="name" v-model="form.name" />
+    </div>
 
-    <form @submit.prevent="submit">
-      <label>
-        Name
-        <input name="name" v-model="form.name" type="text" required />
-      </label>
-      <label>
-        Max width
-        <input name="maxWidth" v-model.number="form.maxWidth" type="number" min="1" required />
-      </label>
-      <label>
-        Max height
-        <input name="maxHeight" v-model.number="form.maxHeight" type="number" min="1" required />
-      </label>
-      <label>
-        Format
-        <select name="format" v-model="form.format">
-          <option v-for="format in FORMATS" :key="format" :value="format">{{ format.toUpperCase() }}</option>
-        </select>
-      </label>
-      <label>
-        Compression level
-        <input
-          name="compressionLevel"
-          v-model.number="form.compressionLevel"
-          type="number"
-          min="0"
-          max="100"
-          required
+    <div class="field">
+      <label for="profile-max-width">Max width</label>
+      <InputNumber input-id="profile-max-width" v-model="form.maxWidth" :min="1" :use-grouping="false" />
+    </div>
+
+    <div class="field">
+      <label for="profile-max-height">Max height</label>
+      <InputNumber input-id="profile-max-height" v-model="form.maxHeight" :min="1" :use-grouping="false" />
+    </div>
+
+    <div class="field">
+      <label for="profile-format">Format</label>
+      <Select
+        input-id="profile-format"
+        v-model="form.format"
+        :options="FORMAT_OPTIONS"
+        option-label="label"
+        option-value="value"
+      />
+    </div>
+
+    <div class="field">
+      <label for="profile-compression">Compression level</label>
+      <div class="slider-field">
+        <Slider v-model="form.compressionLevel" :min="0" :max="100" />
+        <InputNumber
+          input-id="profile-compression"
+          v-model="form.compressionLevel"
+          :min="0"
+          :max="100"
         />
-      </label>
+      </div>
+    </div>
 
-      <p v-if="error" role="alert">{{ error }}</p>
+    <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
 
-      <button type="submit">{{ editingId ? 'Save' : 'Create Profile' }}</button>
-      <button v-if="editingId" type="button" @click="resetForm">Cancel</button>
-    </form>
+    <div class="form-actions">
+      <Button type="submit" :label="editingId ? 'Save' : 'Create Profile'" />
+      <Button
+        v-if="editingId"
+        type="button"
+        label="Cancel"
+        severity="secondary"
+        text
+        @click="resetForm"
+      />
+    </div>
+  </form>
 
-    <ul>
-      <li v-for="profile in profiles" :key="profile.id">
-        <span
-          >{{ profile.name }} — {{ profile.maxWidth }}×{{ profile.maxHeight }} — {{ profile.format }} —
-          {{ profile.compressionLevel }}</span
-        >
-        <button type="button" @click="startEdit(profile)">Edit</button>
-        <button type="button" @click="deleteProfile(profile.id)">Delete</button>
-      </li>
-    </ul>
-  </section>
+  <div class="profile-list">
+    <p v-if="profiles.length === 0">No Profiles yet.</p>
+    <Card v-for="profile in profiles" :key="profile.id" data-testid="profile-row">
+      <template #content>
+        <div class="profile-row">
+          <span>
+            {{ profile.name }} — {{ profile.maxWidth }}×{{ profile.maxHeight }} —
+            {{ profile.format.toUpperCase() }} — {{ profile.compressionLevel }}
+          </span>
+          <span class="profile-actions">
+            <Button label="Edit" severity="secondary" size="small" @click="startEdit(profile)" />
+            <Button
+              label="Delete"
+              severity="danger"
+              size="small"
+              text
+              @click="deleteProfile(profile.id)"
+            />
+          </span>
+        </div>
+      </template>
+    </Card>
+  </div>
 </template>
+
+<style scoped>
+.form-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.profile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.profile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.profile-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+</style>
