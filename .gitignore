@@ -38,6 +38,9 @@ __screenshots__/
 # Vite
 *.timestamp-*-*.mjs
 
+# unplugin-vue-components generated types
+src/components.d.ts
+
 test-results/
 playwright-report/
 
