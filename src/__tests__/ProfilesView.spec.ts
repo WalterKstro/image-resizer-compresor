@@ -18,7 +18,7 @@ describe('ProfilesView', () => {
     await wrapper.find('form').trigger('submit.prevent')
 
     expect(wrapper.text().toLowerCase()).toContain('reserved')
-    expect(wrapper.findAll('li')).toHaveLength(0)
+    expect(wrapper.findAll('[data-testid="profile-row"]')).toHaveLength(0)
   })
 
   it('rejects creating a Profile named "open" (case-insensitive) with a clear validation message', async () => {
@@ -28,6 +28,6 @@ describe('ProfilesView', () => {
     await wrapper.find('form').trigger('submit.prevent')
 
     expect(wrapper.text().toLowerCase()).toContain('reserved')
-    expect(wrapper.findAll('li')).toHaveLength(0)
+    expect(wrapper.findAll('[data-testid="profile-row"]')).toHaveLength(0)
   })
 })

@@ -19,21 +19,22 @@ test('uploads a batch, selects a saved Profile plus an Open Profile, submits, an
   await page.reload()
 
   // Create a saved Profile via the Profile management UI (ticket 07).
+  await page.getByRole('button', { name: 'Profiles' }).click()
   await page.locator('input[name="name"]').fill('e2e-thumbnail')
   await page.getByRole('button', { name: 'Create Profile' }).click()
-  await expect(page.getByRole('checkbox', { name: 'e2e-thumbnail' })).toBeVisible()
+  await expect(page.getByRole('option', { name: 'e2e-thumbnail' })).toBeVisible()
 
   // Upload a small batch of images.
-  await page.locator('input[name="images"]').setInputFiles([
+  await page.getByTestId('job-file-input').setInputFiles([
     { name: 'photo-1.png', mimeType: 'image/png', buffer: PNG_1PX },
     { name: 'photo-2.png', mimeType: 'image/png', buffer: PNG_1PX },
   ])
 
   // Select the saved Profile.
-  await page.getByRole('checkbox', { name: 'e2e-thumbnail' }).check()
+  await page.getByRole('option', { name: 'e2e-thumbnail' }).click()
 
   // Configure the Open Profile too, combined with the saved Profile.
-  await page.locator('input[name="useOpenProfile"]').check()
+  await page.getByRole('checkbox', { name: 'Use an Open Profile' }).check()
 
   await page.locator('input[name="namingPattern"]').fill('golden_path_[sequential]')
 
