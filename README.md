@@ -23,16 +23,34 @@ TypeScript cannot handle type information for `.vue` imports by default, so we r
 
 See [Vite Configuration Reference](https://vite.dev/config/).
 
+## Architecture
+
+Two processes:
+
+- **Frontend** — Vue 3 + Vite, served on `http://localhost:5173`.
+- **Backend** — Express API in `server/`, listening on `http://localhost:3000`. Vite proxies `/api/*` to it (see `vite.config.ts`).
+
+Both must be running for image processing to work. If the backend is down, API calls fail with a `502` proxy error (`ECONNREFUSED`).
+
 ## Project Setup
 
 ```sh
 bun install
 ```
 
+This also installs the backend dependencies in `server/` via a `postinstall` hook.
+
 ### Compile and Hot-Reload for Development
 
 ```sh
 bun dev
+```
+
+This starts the frontend and backend together. To run just one:
+
+```sh
+bun run dev:web     # frontend only
+bun run dev:server  # backend only
 ```
 
 ### Type-Check, Compile and Minify for Production

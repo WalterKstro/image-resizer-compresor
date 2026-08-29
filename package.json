@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "run-p dev:web dev:server",
+    "dev:web": "vite",
+    "dev:server": "cd server && bun run dev",
+    "postinstall": "cd server && bun install",
     "build": "run-p type-check \"build-only {@}\" --",
     "preview": "vite preview",
     "test:unit": "vitest",
