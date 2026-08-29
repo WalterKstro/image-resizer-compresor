@@ -1,0 +1,101 @@
+import express, { type Express, type ErrorRequestHandler } from 'express'
+import multer from 'multer'
+import { isValidNamingPattern } from './namingPattern.js'
+import { createJob, getJob } from './jobStore.js'
+import { runJob, type NamedProfile } from './jobProcessor.js'
+import { validateProfiles } from './profileValidation.js'
+import { getDefaultLimits, getDefaultRetentionMs, type Limits } from './config.js'
+
+export interface CreateAppOptions {
+  limits?: Limits
+  retentionMs?: number
+}
+
+export function createApp(options: CreateAppOptions = {}): Express {
+  const limits = options.limits ?? getDefaultLimits()
+  const retentionMs = options.retentionMs ?? getDefaultRetentionMs()
+  const app = express()
+
+  // Enforced at the multer/busboy layer too (not just after full buffering)
+  // so an oversized upload is rejected mid-stream rather than filling memory
+  // first — see ticket 05 code-review Comments.
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: limits.maxFileSizeBytes, files: limits.maxFileCount },
+  })
+
+  app.post('/api/jobs', upload.array('images'), (req, res) => {
+    const namingPattern = req.body.namingPattern
+
+    if (!isValidNamingPattern(namingPattern)) {
+      res.status(400).json({ error: 'namingPattern must include the [sequential] token' })
+      return
+    }
+
+    let profiles: NamedProfile[]
+    try {
+      profiles = JSON.parse(req.body.profiles ?? '[]') as NamedProfile[]
+    } catch {
+      res.status(400).json({ error: 'profiles must be valid JSON' })
+      return
+    }
+
+    const validationError = validateProfiles(profiles)
+    if (validationError) {
+      res.status(400).json({ error: validationError })
+      return
+    }
+
+    const files = (req.files as Express.Multer.File[] | undefined) ?? []
+
+    if (files.length > limits.maxFileCount) {
+      res.status(400).json({ error: `batch exceeds the maximum of ${limits.maxFileCount} files` })
+      return
+    }
+
+    const oversizedFile = files.find((file) => file.size > limits.maxFileSizeBytes)
+    if (oversizedFile) {
+      res.status(400).json({
+        error: `"${oversizedFile.originalname}" exceeds the maximum file size of ${limits.maxFileSizeBytes} bytes`,
+      })
+      return
+    }
+
+    const images = files.map((file) => ({ buffer: file.buffer, filename: file.originalname }))
+    const job = createJob(images.length * profiles.length)
+
+    res.status(202).json({ jobId: job.id })
+
+    void runJob(job, images, profiles, namingPattern, retentionMs)
+  })
+
+  app.get('/api/jobs/:jobId', (req, res) => {
+    const job = getJob(req.params.jobId)
+    if (!job) {
+      res.status(404).json({ error: 'Job not found' })
+      return
+    }
+    res.json({ status: job.status, progress: job.progress })
+  })
+
+  app.get('/api/jobs/:jobId/download', (req, res) => {
+    const job = getJob(req.params.jobId)
+    if (!job || job.status !== 'completed' || !job.zipBuffer) {
+      res.status(404).json({ error: 'Job result not available' })
+      return
+    }
+    res.setHeader('Content-Type', 'application/zip')
+    res.send(job.zipBuffer)
+  })
+
+  const handleUploadErrors: ErrorRequestHandler = (err, _req, res, next) => {
+    if (err instanceof multer.MulterError) {
+      res.status(400).json({ error: err.message })
+      return
+    }
+    next(err)
+  }
+  app.use(handleUploadErrors)
+
+  return app
+}
