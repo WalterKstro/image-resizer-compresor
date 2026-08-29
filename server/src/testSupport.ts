@@ -49,6 +49,7 @@ export async function pollJobStatus(baseUrl: string, jobId: string) {
     httpStatus: number
     status: string
     progress: { done: number; total: number }
+    failureCount?: number
   }
 }
 

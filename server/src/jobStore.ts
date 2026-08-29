@@ -12,6 +12,7 @@ export interface Job {
   status: JobStatus
   progress: JobProgress
   zipBuffer?: Buffer
+  failureCount?: number
 }
 
 const jobs = new Map<string, Job>()

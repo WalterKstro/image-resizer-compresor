@@ -73,7 +73,7 @@ export async function runJob(
     }
 
     const zipBuffer = await zip.generateAsync({ type: 'nodebuffer' })
-    updateJob(job.id, { status: 'completed', zipBuffer })
+    updateJob(job.id, { status: 'completed', zipBuffer, failureCount: failures.length })
   } catch {
     updateJob(job.id, { status: 'failed' })
   } finally {

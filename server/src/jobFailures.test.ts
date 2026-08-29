@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
 import { createApp } from './app.js'
-import { buildJobForm, pngBuffer, startTestServer, submitAndAwaitJob } from './testSupport.js'
+import { buildJobForm, pngBuffer, pollJobStatus, startTestServer, submitAndAwaitJob, submitJob } from './testSupport.js'
 
 let server: Server
 let baseUrl: string
@@ -39,6 +39,52 @@ describe('Partial failure handling', () => {
     const failuresText = await failuresEntry!.async('text')
     expect(failuresText).toContain('broken.png')
     expect(failuresText).toContain('thumbnail')
+  })
+
+  it('reports failureCount on the completed Job status so the UI can surface it without downloading the ZIP', async () => {
+    const goodImage = await pngBuffer(40, 20)
+    const corruptImage = Buffer.from('this is not a valid image file')
+
+    const { status, jobId } = await submitJob(
+      baseUrl,
+      buildJobForm({
+        profiles: [{ name: 'thumbnail', maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 }],
+        namingPattern: 'photo_[sequential]',
+        images: [
+          { blob: new Blob([goodImage]), filename: 'good.png' },
+          { blob: new Blob([corruptImage]), filename: 'broken.png' },
+        ],
+      }),
+    )
+    expect(status).toBe(202)
+
+    let body: Awaited<ReturnType<typeof pollJobStatus>>
+    do {
+      body = await pollJobStatus(baseUrl, jobId!)
+      if (body.status !== 'completed') await new Promise((resolve) => setTimeout(resolve, 5))
+    } while (body.status !== 'completed')
+
+    expect(body.failureCount).toBe(1)
+  })
+
+  it('reports failureCount 0 on a fully successful Job', async () => {
+    const goodImage = await pngBuffer(40, 20)
+    const { status, jobId } = await submitJob(
+      baseUrl,
+      buildJobForm({
+        profiles: [{ name: 'thumbnail', maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 }],
+        images: [{ blob: new Blob([goodImage]), filename: 'good.png' }],
+      }),
+    )
+    expect(status).toBe(202)
+
+    let body: Awaited<ReturnType<typeof pollJobStatus>>
+    do {
+      body = await pollJobStatus(baseUrl, jobId!)
+      if (body.status !== 'completed') await new Promise((resolve) => setTimeout(resolve, 5))
+    } while (body.status !== 'completed')
+
+    expect(body.failureCount).toBe(0)
   })
 })
 

@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ProfilesView from '../components/ProfilesView.vue'
+import { __resetProfilesForTests } from '../composables/useProfiles'
 
 describe('ProfilesView', () => {
   beforeEach(() => {
     localStorage.clear()
+    // useProfiles() holds a module-level singleton so state is shared across
+    // components — clearing localStorage alone doesn't reset it.
+    __resetProfilesForTests()
   })
 
   it('rejects creating a Profile named "custom" with a clear validation message and does not add it', async () => {
