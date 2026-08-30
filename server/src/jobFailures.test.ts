@@ -22,7 +22,7 @@ describe('Partial failure handling', () => {
     const zip = await submitAndAwaitJob(
       baseUrl,
       buildJobForm({
-        profiles: [{ name: 'thumbnail', maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
         namingPattern: 'photo_[sequential]',
         images: [
           { blob: new Blob([goodImage]), filename: 'good.png' },
@@ -48,7 +48,7 @@ describe('Partial failure handling', () => {
     const { status, jobId } = await submitJob(
       baseUrl,
       buildJobForm({
-        profiles: [{ name: 'thumbnail', maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
         namingPattern: 'photo_[sequential]',
         images: [
           { blob: new Blob([goodImage]), filename: 'good.png' },
@@ -72,7 +72,7 @@ describe('Partial failure handling', () => {
     const { status, jobId } = await submitJob(
       baseUrl,
       buildJobForm({
-        profiles: [{ name: 'thumbnail', maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
         images: [{ blob: new Blob([goodImage]), filename: 'good.png' }],
       }),
     )

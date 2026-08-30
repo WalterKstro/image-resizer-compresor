@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useProfiles } from '../composables/useProfiles'
-import type { Profile, ProfileFormat } from '../types/profile'
+import { DEFAULT_PAD_COLOR, FIT_MODES, type FitMode, type Profile, type ProfileFormat } from '../types/profile'
 
 const { profiles, createProfile, updateProfile, deleteProfile } = useProfiles()
 
@@ -10,8 +10,18 @@ const FORMAT_OPTIONS = (['jpeg', 'png', 'webp', 'avif'] as ProfileFormat[]).map(
   value: format,
 }))
 
+const FIT_OPTIONS = FIT_MODES.map((mode) => ({ label: mode.label, value: mode.value }))
+
 function emptyForm() {
-  return { name: '', maxWidth: 1920, maxHeight: 1080, format: 'jpeg' as ProfileFormat, compressionLevel: 80 }
+  return {
+    name: '',
+    width: 1920,
+    height: 1080,
+    fit: 'contain' as FitMode,
+    padColor: DEFAULT_PAD_COLOR,
+    format: 'jpeg' as ProfileFormat,
+    compressionLevel: 80,
+  }
 }
 
 const editingId = ref<string | null>(null)
@@ -28,8 +38,10 @@ function startEdit(profile: Profile) {
   editingId.value = profile.id
   form.value = {
     name: profile.name,
-    maxWidth: profile.maxWidth,
-    maxHeight: profile.maxHeight,
+    width: profile.width,
+    height: profile.height,
+    fit: profile.fit,
+    padColor: profile.padColor ?? DEFAULT_PAD_COLOR,
     format: profile.format,
     compressionLevel: profile.compressionLevel,
   }
@@ -58,13 +70,35 @@ function submit() {
     </div>
 
     <div class="field">
-      <label for="profile-max-width">Max width</label>
-      <InputNumber input-id="profile-max-width" v-model="form.maxWidth" :min="1" :use-grouping="false" />
+      <label for="profile-width">Width</label>
+      <InputNumber input-id="profile-width" v-model="form.width" :min="1" :use-grouping="false" />
     </div>
 
     <div class="field">
-      <label for="profile-max-height">Max height</label>
-      <InputNumber input-id="profile-max-height" v-model="form.maxHeight" :min="1" :use-grouping="false" />
+      <label for="profile-height">Height</label>
+      <InputNumber input-id="profile-height" v-model="form.height" :min="1" :use-grouping="false" />
+    </div>
+
+    <div class="field">
+      <label for="profile-fit">Fit mode</label>
+      <Select
+        input-id="profile-fit"
+        v-model="form.fit"
+        :options="FIT_OPTIONS"
+        option-label="label"
+        option-value="value"
+      />
+      <small>{{ FIT_MODES.find((mode) => mode.value === form.fit)?.hint }}</small>
+    </div>
+
+    <div v-if="form.fit === 'pad'" class="field">
+      <label for="profile-pad-color">Pad colour</label>
+      <InputText
+        id="profile-pad-color"
+        name="padColor"
+        v-model="form.padColor"
+        placeholder="#ffffff or transparent"
+      />
     </div>
 
     <div class="field">
@@ -112,7 +146,7 @@ function submit() {
       <template #content>
         <div class="profile-row">
           <span>
-            {{ profile.name }} — {{ profile.maxWidth }}×{{ profile.maxHeight }} —
+            {{ profile.name }} — {{ profile.width }}×{{ profile.height }} ({{ profile.fit }}) —
             {{ profile.format.toUpperCase() }} — {{ profile.compressionLevel }}
           </span>
           <span class="profile-actions">

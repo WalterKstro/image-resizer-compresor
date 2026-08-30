@@ -30,4 +30,16 @@ describe('ProfilesView', () => {
     expect(wrapper.text().toLowerCase()).toContain('reserved')
     expect(wrapper.findAll('[data-testid="profile-row"]')).toHaveLength(0)
   })
+
+  it('shows the Pad colour field only when the Fit mode is Pad', async () => {
+    const wrapper = mount(ProfilesView)
+
+    expect(wrapper.find('input[name="padColor"]').exists()).toBe(false)
+
+    // form.fit is not a plain <input>; drive it through the component instance.
+    ;(wrapper.vm as unknown as { form: { fit: string } }).form.fit = 'pad'
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('input[name="padColor"]').exists()).toBe(true)
+  })
 })

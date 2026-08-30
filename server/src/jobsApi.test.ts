@@ -41,7 +41,7 @@ describe('Job processing (happy path)', () => {
     const zip = await submitAndAwaitJob(
       baseUrl,
       buildJobForm({
-        profiles: [{ name: 'thumbnail', maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
         namingPattern: 'banner_event_[sequential]',
         images: [{ blob: new Blob([input]), filename: 'photo.png' }],
       }),
@@ -64,7 +64,7 @@ describe('Job processing (happy path)', () => {
     const zip = await submitAndAwaitJob(
       baseUrl,
       buildJobForm({
-        profiles: [{ name: 'archive', maxWidth: 100, maxHeight: 100, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: 'archive', width: 100, height: 100, format: 'jpeg', compressionLevel: 80 }],
         namingPattern: 'photo_[sequential]',
         images: [{ blob: new Blob([input]), filename: 'small.png' }],
       }),

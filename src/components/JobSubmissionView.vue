@@ -2,7 +2,7 @@
 import { computed, reactive, ref } from 'vue'
 import { useProfiles } from '../composables/useProfiles'
 import { useJobSubmission } from '../composables/useJobSubmission'
-import type { ProfileFormat } from '../types/profile'
+import { DEFAULT_PAD_COLOR, FIT_MODES, type FitMode, type ProfileFormat } from '../types/profile'
 
 const { profiles, createProfile } = useProfiles()
 const { uiStatus, error, progress, failureCount, submittedOpenProfile, submit } = useJobSubmission()
@@ -12,12 +12,16 @@ const FORMAT_OPTIONS = (['jpeg', 'png', 'webp', 'avif'] as ProfileFormat[]).map(
   value: format,
 }))
 
+const FIT_OPTIONS = FIT_MODES.map((mode) => ({ label: mode.label, value: mode.value }))
+
 const files = ref<File[]>([])
 const selectedProfileIds = ref<string[]>([])
 const useOpenProfile = ref(false)
 const openProfileForm = reactive({
-  maxWidth: 1920,
-  maxHeight: 1080,
+  width: 1920,
+  height: 1080,
+  fit: 'contain' as FitMode,
+  padColor: DEFAULT_PAD_COLOR,
   format: 'jpeg' as ProfileFormat,
   compressionLevel: 80,
 })
@@ -134,21 +138,41 @@ function saveOpenProfile() {
 
         <div v-if="useOpenProfile" class="open-profile-fields">
           <div class="field">
-            <label for="open-max-width">Max width</label>
+            <label for="open-width">Width</label>
             <InputNumber
-              input-id="open-max-width"
-              v-model="openProfileForm.maxWidth"
+              input-id="open-width"
+              v-model="openProfileForm.width"
               :min="1"
               :use-grouping="false"
             />
           </div>
           <div class="field">
-            <label for="open-max-height">Max height</label>
+            <label for="open-height">Height</label>
             <InputNumber
-              input-id="open-max-height"
-              v-model="openProfileForm.maxHeight"
+              input-id="open-height"
+              v-model="openProfileForm.height"
               :min="1"
               :use-grouping="false"
+            />
+          </div>
+          <div class="field">
+            <label for="open-fit">Fit mode</label>
+            <Select
+              input-id="open-fit"
+              v-model="openProfileForm.fit"
+              :options="FIT_OPTIONS"
+              option-label="label"
+              option-value="value"
+            />
+            <small>{{ FIT_MODES.find((mode) => mode.value === openProfileForm.fit)?.hint }}</small>
+          </div>
+          <div v-if="openProfileForm.fit === 'pad'" class="field">
+            <label for="open-pad-color">Pad colour</label>
+            <InputText
+              id="open-pad-color"
+              name="openPadColor"
+              v-model="openProfileForm.padColor"
+              placeholder="#ffffff or transparent"
             />
           </div>
           <div class="field">

@@ -5,7 +5,7 @@ A personal, self-hosted web app for batch resizing, compressing, and converting 
 ## Language
 
 **Profile**:
-A saved, named configuration of resize bounds (maxWidth/maxHeight), compression level, and output format, reusable across Jobs.
+A saved, named configuration of target dimensions (width/height), Fit Mode, compression level, and output format, reusable across Jobs.
 _Avoid_: Preset, template.
 
 **Open Profile**:
@@ -20,6 +20,26 @@ _Avoid_: Batch, run, task.
 A required, Job-level template controlling output filenames, containing a `[sequential]` token (e.g. `banner_event_[sequential]`). Not tied to any Profile, and does not reference the original filename.
 _Avoid_: Filename template, output pattern.
 
+**Fit Mode**:
+A per-Profile choice of how an image is fitted to the Profile's width/height: one of Contain, Cover, Pad, or Stretch. Defaults to Contain.
+_Avoid_: Resize mode, fit strategy, scaling mode.
+
 **Contain**:
-The resize behavior applied to every Profile: an image is scaled to fit entirely within its maxWidth/maxHeight box, preserving its aspect ratio exactly, without cropping, padding, or upscaling beyond its original size.
-_Avoid_: Fit, scale-to-fit, cover, fill.
+The default Fit Mode: the image is scaled to fit entirely within the width/height box, preserving its aspect ratio exactly, without cropping, padding, or upscaling beyond its original size. Output dimensions are usually smaller than the box and vary with the source's aspect ratio.
+_Avoid_: Fit, scale-to-fit, inside.
+
+**Cover**:
+A Fit Mode that produces output exactly matching the Profile's width/height: the image is scaled to fill the box, preserving aspect ratio, and the overflow is center-cropped. Upscaled if the source is smaller than the box.
+_Avoid_: Crop, fill, center-crop.
+
+**Pad**:
+A Fit Mode that produces output exactly matching the Profile's width/height: the image is scaled to fit within the box, preserving aspect ratio, then the remaining space is filled with a background colour (the Profile's Pad Colour). Upscaled if the source is smaller than the box.
+_Avoid_: Letterbox, pillarbox, frame, canvas.
+
+**Stretch**:
+A Fit Mode that produces output exactly matching the Profile's width/height by scaling each axis independently, ignoring the source aspect ratio. The image is distorted. Upscaled if the source is smaller than the box.
+_Avoid_: Fill, distort, exact.
+
+**Pad Colour**:
+The background colour applied by the Pad Fit Mode: a hex colour or `transparent`, defaulting to `#ffffff`. On output formats without an alpha channel (e.g. JPEG), `transparent` renders as white.
+_Avoid_: Background, fill colour, matte.

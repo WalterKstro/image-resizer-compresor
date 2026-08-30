@@ -18,9 +18,9 @@ describe('Job progress reporting', () => {
   it('reports done/total progress that increases monotonically toward completion', async () => {
     const images = await Promise.all(Array.from({ length: 8 }, () => pngBuffer(400, 400)))
     const profiles = [
-      { name: 'a', maxWidth: 300, maxHeight: 300, format: 'jpeg' as const, compressionLevel: 80 },
-      { name: 'b', maxWidth: 300, maxHeight: 300, format: 'jpeg' as const, compressionLevel: 80 },
-      { name: 'c', maxWidth: 300, maxHeight: 300, format: 'jpeg' as const, compressionLevel: 80 },
+      { name: 'a', width: 300, height: 300, format: 'jpeg' as const, compressionLevel: 80 },
+      { name: 'b', width: 300, height: 300, format: 'jpeg' as const, compressionLevel: 80 },
+      { name: 'c', width: 300, height: 300, format: 'jpeg' as const, compressionLevel: 80 },
     ]
 
     const { status, jobId } = await submitJob(

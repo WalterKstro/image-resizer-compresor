@@ -30,7 +30,7 @@ describe('POST /api/jobs malformed input', () => {
     const response = await fetch(`${baseUrl}/api/jobs`, {
       method: 'POST',
       body: buildJobForm({
-        profiles: [{ name: 123, maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: 123, width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
       }),
     })
 
@@ -44,8 +44,8 @@ describe('POST /api/jobs duplicate and blank Profile names', () => {
       method: 'POST',
       body: buildJobForm({
         profiles: [
-          { name: 'dup', maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 },
-          { name: 'dup', maxWidth: 60, maxHeight: 60, format: 'jpeg', compressionLevel: 80 },
+          { name: 'dup', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 },
+          { name: 'dup', width: 60, height: 60, format: 'jpeg', compressionLevel: 80 },
         ],
       }),
     })
@@ -57,7 +57,7 @@ describe('POST /api/jobs duplicate and blank Profile names', () => {
     const response = await fetch(`${baseUrl}/api/jobs`, {
       method: 'POST',
       body: buildJobForm({
-        profiles: [{ name: 'custom ', maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: 'custom ', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
       }),
     })
 
@@ -69,7 +69,7 @@ describe('POST /api/jobs duplicate and blank Profile names', () => {
     const zip = await submitAndAwaitJob(
       baseUrl,
       buildJobForm({
-        profiles: [{ name: '', maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: '', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
         namingPattern: 'photo_[sequential]',
         images: [{ blob: new Blob([image]), filename: 'a.png' }],
       }),

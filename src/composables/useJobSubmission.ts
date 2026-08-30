@@ -1,13 +1,15 @@
 import { onUnmounted, ref } from 'vue'
-import type { Profile, ProfileFormat } from '../types/profile'
+import type { FitMode, Profile, ProfileFormat } from '../types/profile'
 
 // Keep in sync with server/src/namingPattern.ts's SEQUENTIAL_TOKEN.
 const SEQUENTIAL_TOKEN = '[sequential]'
 const POLL_INTERVAL_MS = 1000
 
 export interface OpenProfileConfig {
-  maxWidth: number
-  maxHeight: number
+  width: number
+  height: number
+  fit: FitMode
+  padColor?: string
   format: ProfileFormat
   compressionLevel: number
 }
@@ -25,6 +27,19 @@ interface JobStatusResponse {
   status: 'pending' | 'processing' | 'completed' | 'failed'
   progress: { done: number; total: number }
   failureCount?: number
+}
+
+// The processing config sent to the server, shared by saved Profiles and the
+// Open Profile. padColor is only sent for Pad — matches the server default.
+function toPayloadConfig(config: OpenProfileConfig) {
+  return {
+    width: config.width,
+    height: config.height,
+    fit: config.fit,
+    ...(config.fit === 'pad' && config.padColor ? { padColor: config.padColor } : {}),
+    format: config.format,
+    compressionLevel: config.compressionLevel,
+  }
 }
 
 function triggerDownload(jobId: string): void {
@@ -110,14 +125,8 @@ export function useJobSubmission() {
     submittedOpenProfile.value = params.openProfile
 
     const payloadProfiles = [
-      ...params.profiles.map((profile) => ({
-        name: profile.name,
-        maxWidth: profile.maxWidth,
-        maxHeight: profile.maxHeight,
-        format: profile.format,
-        compressionLevel: profile.compressionLevel,
-      })),
-      ...(params.openProfile ? [{ ...params.openProfile }] : []),
+      ...params.profiles.map((profile) => ({ name: profile.name, ...toPayloadConfig(profile) })),
+      ...(params.openProfile ? [toPayloadConfig(params.openProfile)] : []),
     ]
 
     const formData = new FormData()

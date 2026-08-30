@@ -1,10 +1,25 @@
 export type ProfileFormat = 'jpeg' | 'png' | 'webp' | 'avif'
 
+// Per-Profile Fit Mode. Keep in sync with server/src/imageProcessing.ts's
+// FitMode. See CONTEXT.md's "Fit Mode" glossary entry and ADR-0007.
+export type FitMode = 'contain' | 'cover' | 'pad' | 'stretch'
+
+export const FIT_MODES: { value: FitMode; label: string; hint: string }[] = [
+  { value: 'contain', label: 'Contain', hint: 'Fit within width×height, keep aspect, never crop/pad/upscale' },
+  { value: 'cover', label: 'Cover', hint: 'Exactly width×height, fill and center-crop' },
+  { value: 'pad', label: 'Pad', hint: 'Exactly width×height, fit and pad with a background colour' },
+  { value: 'stretch', label: 'Stretch', hint: 'Exactly width×height, distort to fit' },
+]
+
+export const DEFAULT_PAD_COLOR = '#ffffff'
+
 export interface Profile {
   id: string
   name: string
-  maxWidth: number
-  maxHeight: number
+  width: number
+  height: number
+  fit: FitMode
+  padColor?: string
   format: ProfileFormat
   compressionLevel: number
 }
@@ -18,4 +33,10 @@ const RESERVED_NAMES = new Set(['custom', 'open'])
 
 export function isReservedProfileName(name: string): boolean {
   return RESERVED_NAMES.has(name.trim().toLowerCase())
+}
+
+const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
+
+export function isValidPadColor(value: string): boolean {
+  return value.toLowerCase() === 'transparent' || HEX_COLOR.test(value)
 }

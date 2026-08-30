@@ -8,13 +8,13 @@ The user regularly needs to resize, compress, and convert batches of images — 
 
 ## Solution
 
-A personal, self-hosted web app where the user uploads a batch of images and runs them through one or more saved **Profiles** (named presets of max dimensions, compression level, and output format) and/or a one-off **Open Profile** configured on the spot. The server processes every image against every selected Profile, preserving aspect ratio throughout (never cropping, padding, or upscaling), and returns a single ZIP containing the results organized by Profile, with filenames generated from a required per-Job naming pattern.
+A personal, self-hosted web app where the user uploads a batch of images and runs them through one or more saved **Profiles** (named presets of target width/height, a Fit Mode, compression level, and output format) and/or a one-off **Open Profile** configured on the spot. The server processes every image against every selected Profile according to that Profile's Fit Mode — **Contain** (fit inside the box, preserve aspect, never crop/pad/upscale; the default), **Cover** (fill and center-crop to exact dimensions), **Pad** (fit and pad with a background colour to exact dimensions), or **Stretch** (distort to exact dimensions) — and returns a single ZIP containing the results organized by Profile, with filenames generated from a required per-Job naming pattern.
 
 ## User Stories
 
 **Profile management (client-side)**
 
-1. As a user, I want to create a named Profile with max width, max height, compression level, and output format, so that I can reuse the same settings across future batches without reconfiguring them.
+1. As a user, I want to create a named Profile with a target width, target height, Fit Mode, compression level, and output format (plus a Pad Colour when the Fit Mode is Pad), so that I can reuse the same settings across future batches without reconfiguring them.
 2. As a user, I want to edit an existing Profile's settings, so that I can adjust my presets as my needs change.
 3. As a user, I want to delete a Profile I no longer need, so that my Profile list stays relevant.
 4. As a user, I want my Profiles to persist across browser sessions, so that I don't lose my presets when I close the tab.
@@ -22,7 +22,7 @@ A personal, self-hosted web app where the user uploads a batch of images and run
 
 **Open Profile**
 
-6. As a user, I want to configure a one-off resize/compression/format setting at the moment I submit a batch, so that I can handle a one-time need without cluttering my saved Profiles.
+6. As a user, I want to configure a one-off resize/Fit Mode/compression/format setting at the moment I submit a batch, so that I can handle a one-time need without cluttering my saved Profiles.
 7. As a user, I want to save my Open Profile configuration as a new named Profile after running it, so that I can reuse a one-off setting that turned out to be useful.
 8. As a user, I want to combine the Open Profile with one or more saved Profiles in the same Job, so that I can get a custom one-off output alongside my standard presets without running two separate batches.
 
@@ -35,12 +35,12 @@ A personal, self-hosted web app where the user uploads a batch of images and run
 13. As a user, I want a clear validation error if I submit a Job with no Profiles and no Open Profile selected, so that I don't submit a Job with nothing to do.
 14. As a user, I want a clear rejection if my batch exceeds the configured file-count or per-file size limits, so that I understand why a huge accidental drop didn't run rather than it silently hanging.
 
-**Resize behavior**
+**Resize behavior (Fit Mode)**
 
-15. As a user, I want my images scaled to fit within a Profile's max width/height box while preserving their exact aspect ratio, so that nothing looks stretched or distorted.
-16. As a user, I want images never cropped to fit a Profile's box, so that I never lose part of the original picture.
-17. As a user, I want images never padded with extra background to fit a Profile's box, so that my output dimensions reflect the actual scaled image, not an artificial canvas.
-18. As a user, I want an image smaller than a Profile's box left at its original size rather than enlarged, so that I never get a blurrier, upscaled result.
+15. As a user, I want each Profile to carry a Fit Mode — Contain (default), Cover, Pad, or Stretch — so that I can choose per Profile whether output must hit exact dimensions or just fit within a bound. A **Contain** Profile scales the image to fit within the width/height box preserving its exact aspect ratio, never cropping, never padding, and never enlarging a source smaller than the box — so its output dimensions vary with the source.
+16. As a user, I want a **Cover** Profile to produce output at exactly the width/height, scaling to fill the box (preserving aspect ratio), center-cropping the overflow, and upscaling a smaller source as needed, so that images fit a fixed slot without distortion or bars.
+17. As a user, I want a **Pad** Profile to produce output at exactly the width/height, scaling to fit within the box (preserving aspect ratio), then filling the remaining space with the Profile's Pad Colour (a hex colour or `transparent`, default `#ffffff`, rendered white on formats without alpha), upscaling a smaller source as needed.
+18. As a user, I want a **Stretch** Profile to produce output at exactly the width/height by scaling each axis independently, ignoring the source aspect ratio (accepting distortion), upscaling a smaller source as needed — so that a downstream CMS (e.g. WordPress) demanding exact pixel dimensions gets them.
 
 **Format & compression**
 
@@ -81,14 +81,22 @@ A personal, self-hosted web app where the user uploads a batch of images and run
 
 **Job API contract** (the primary test seam)
 
-- `POST /api/jobs` — multipart submission containing: the uploaded image files; a `profiles` array where each entry is `{ name?, maxWidth, maxHeight, format, compressionLevel }` (an entry with no `name` is the Open Profile, and is assigned the reserved `custom` output folder — at most one such entry per Job); a required `namingPattern` string that must contain the literal `[sequential]` token. Returns a generated Job id.
-  - Rejects with a validation error if: `namingPattern` is missing or lacks `[sequential]`; `profiles` is empty; a named profile uses the reserved name `custom` or `open`; the batch exceeds configured file-count or per-file size limits.
+- `POST /api/jobs` — multipart submission containing: the uploaded image files; a `profiles` array where each entry is `{ name?, width, height, fit?, padColor?, format, compressionLevel }` (an entry with no `name` is the Open Profile, and is assigned the reserved `custom` output folder — at most one such entry per Job); a required `namingPattern` string that must contain the literal `[sequential]` token. Returns a generated Job id.
+  - `width` and `height` are both required, positive integers (they replace the former `maxWidth`/`maxHeight`).
+  - `fit` is one of `contain` | `cover` | `pad` | `stretch`; when omitted it defaults to `contain`.
+  - `padColor` is a hex colour string or the literal `transparent`; it is only meaningful when `fit` is `pad`, and defaults to `#ffffff`.
+  - Rejects with a validation error if: `namingPattern` is missing or lacks `[sequential]`; `profiles` is empty; a named profile uses the reserved name `custom` or `open`; `width` or `height` is missing/non-positive; `fit` is present but not one of the four allowed values; `padColor` is present but not a valid hex colour or `transparent`; the batch exceeds configured file-count or per-file size limits.
 - `GET /api/jobs/:jobId` — returns Job status (`pending` / `processing` / `completed` / `failed`), progress as `(done, total)` counted over every `(image, profile)` pair, and a download reference once complete.
 - `GET /api/jobs/:jobId/download` — streams the result ZIP.
 
 **Job processing**
 
-- Each `(image, profile)` pair is processed independently via `sharp`: decode → auto-rotate per EXIF orientation → resize with `fit: contain`, never upscaling past original dimensions → strip metadata → encode to the target format at the mapped compression setting (quality for JPEG/WebP/AVIF; compression effort for PNG) → write to temp disk.
+- Each `(image, profile)` pair is processed independently via `sharp`: decode → auto-rotate per EXIF orientation → resize per the Profile's Fit Mode → strip metadata → encode to the target format at the mapped compression setting (quality for JPEG/WebP/AVIF; compression effort for PNG) → write to temp disk.
+- Fit Mode → `sharp` resize options (mind the vocabulary collision — our **Contain** is `sharp`'s `fit: 'inside'`, our **Pad** is `sharp`'s `fit: 'contain'`):
+  - **Contain** → `{ fit: 'inside', withoutEnlargement: true }`. Output ≤ `width`×`height`, varies with source aspect ratio.
+  - **Cover** → `{ fit: 'cover', position: 'center' }`. Output exactly `width`×`height`; upscales when needed.
+  - **Pad** → `{ fit: 'contain', background: <padColor> }` (`transparent` → `{ r,g,b,alpha:0 }`, which flattens to white on formats without alpha). Output exactly `width`×`height`; upscales when needed.
+  - **Stretch** → `{ fit: 'fill' }`. Output exactly `width`×`height`; upscales when needed; aspect ratio not preserved.
 - Animated GIF/WebP input is processed as a single (first) frame.
 - A failed pair is recorded and processing continues; the Job doesn't abort.
 - On completion, outputs are assembled into a ZIP with one subfolder per Profile (named by the Profile's `name`, or `custom` for the Open Profile). Filenames are rendered from `namingPattern`, substituting `[sequential]` with the per-pair sequence number (reset to 1 per Job, ordered by upload order, zero-padded to the batch's digit count). If any pairs failed, a `_failures.txt` listing the failed image/profile combinations and the reason is included alongside the successful outputs.
@@ -96,14 +104,15 @@ A personal, self-hosted web app where the user uploads a batch of images and run
 
 **Frontend**
 
-- A Profile management view (create/edit/delete), backed by `localStorage`.
-- A Job submission view: batch upload, multi-select of saved Profiles, an Open Profile configuration form (combinable with saved Profile selection), and a required naming-pattern input.
+- A Profile management view (create/edit/delete), backed by `localStorage`. The Profile form has width, height, a Fit Mode selector (Contain default), a Pad Colour input shown only when Fit Mode is Pad, compression, and format. A one-time `localStorage` migration renames legacy `maxWidth`/`maxHeight` to `width`/`height` and adds `fit: 'contain'` to Profiles saved before this change.
+- A Job submission view: batch upload, multi-select of saved Profiles, an Open Profile configuration form (same fields as the Profile form, including Fit Mode and conditional Pad Colour; combinable with saved Profile selection), and a required naming-pattern input.
 - A Job status view that polls `GET /api/jobs/:jobId` on an interval and triggers the download once complete.
 
 ## Testing Decisions
 
-- **Primary seam: the Job HTTP API.** Nearly all domain behavior — Contain resizing, no-upscale, EXIF auto-rotate + strip, format conversion (including HEIC input, animated-to-first-frame flattening), multi-Profile + Open Profile fan-out, naming-pattern rendering and zero-padding, partial-failure continuation and `_failures.txt` content, validation errors, and soft-limit rejection — should be tested here: submit a real Job to a running backend instance, poll to completion, unzip the result, and assert on actual output (dimensions, format, folder structure, filenames, failure manifest contents). Tests should only assert on this external behavior — request in, response/ZIP out — never on internal function calls.
-- Test fixtures should include: a JPEG/PNG/WebP/GIF/HEIC source image each; an image with a non-default EXIF orientation tag; an animated GIF; a source image smaller than a Profile's box (to verify no-upscale); a corrupt/unprocessable file (to verify partial-failure handling); a batch exceeding the configured soft limits.
+- **Primary seam: the Job HTTP API.** Nearly all domain behavior — every Fit Mode (Contain fit-within + no-upscale; Cover fill + center-crop + upscale to exact dimensions; Pad fit + background fill + upscale to exact dimensions; Stretch distort to exact dimensions), EXIF auto-rotate + strip, format conversion (including HEIC input, animated-to-first-frame flattening), multi-Profile + Open Profile fan-out, naming-pattern rendering and zero-padding, partial-failure continuation and `_failures.txt` content, validation errors (including bad `fit` / `padColor` / missing `width`/`height`), and soft-limit rejection — should be tested here: submit a real Job to a running backend instance, poll to completion, unzip the result, and assert on actual output (dimensions, format, folder structure, filenames, failure manifest contents). Tests should only assert on this external behavior — request in, response/ZIP out — never on internal function calls.
+  - Fit Mode assertions: Contain output is bounded by and ≤ the box with source aspect preserved; Cover/Pad/Stretch output is *exactly* `width`×`height`; a source smaller than the box comes out at exactly `width`×`height` for Cover/Pad/Stretch but at its original size for Contain; Pad with a known `padColor` shows that colour in a corner pixel; Stretch of a non-matching aspect ratio changes the aspect ratio.
+- Test fixtures should include: a JPEG/PNG/WebP/GIF/HEIC source image each; an image with a non-default EXIF orientation tag; an animated GIF; a source image smaller than a Profile's box (to verify Contain no-upscale *and* Cover/Pad/Stretch upscale-to-exact); a source whose aspect ratio differs from a test Profile's box (to verify Cover crop, Pad bars, Stretch distortion); a corrupt/unprocessable file (to verify partial-failure handling); a batch exceeding the configured soft limits.
 - Reuse the project's existing Vitest + TypeScript toolchain for these backend integration tests — Vitest is already configured for the current Vue component test, so this is the natural runner rather than introducing a second one.
 - **Secondary: one Playwright golden-path E2E test**, using the existing `e2e/` Playwright scaffold as prior art. It should cover UI wiring only — upload a small batch, pick a saved Profile plus the Open Profile, submit, wait for completion, and download — not domain-logic edge cases, which live at the API seam.
 - The existing Vue component test (`src/__tests__/App.spec.ts`) is prior art for any small, isolated frontend component tests (e.g. Profile form validation) if needed, but is not where batch/processing logic is exercised.
@@ -116,11 +125,16 @@ A personal, self-hosted web app where the user uploads a batch of images and run
 - Cloud storage, cross-device sync, or any persistent job history UI beyond the short retention window.
 - Server-sent events/WebSocket progress push — status is polled only.
 - An `[original]` filename token or any traceability manifest mapping outputs back to source filenames (ADR-0005) — deliberately not built.
-- Cover/pad resize modes and any upscaling behavior — only Contain, never-upscale is supported.
+- Per-Profile crop anchor for Cover — center-crop only (ADR-0007). Configurable anchors (top/bottom/edges) are a later addition if a real need appears.
+- Single-axis Profiles (constrain width or height only, leaving the other unbounded) — both `width` and `height` are always required (ADR-0007).
+- WordPress-style `-WxH` dimension suffixes auto-appended to output filenames — filenames follow the Naming Pattern only; per-Profile ZIP subfolders already separate outputs by Profile.
+- Automatic dimension suffixing aside, no change to naming pattern, ZIP structure, `_failures.txt`, retention, or partial-failure behavior.
 - Rate limiting, storage quotas, or abuse protection — not needed for a single trusted user (ADR-0002); would need to be added before any public exposure.
 
 ## Further Notes
 
 - Reserved Profile names (`custom`, `open`) exist purely to avoid ZIP folder-name collisions with the Open Profile's output folder — this should be enforced as a validation rule, not just a convention.
+- Fit Mode, the `width`/`height` rename, Pad Colour, and upscaling-for-exact-dimensions are all covered by ADR-0007, which reverses this spec's original "Contain-only, never-upscale" stance. The `CONTEXT.md` glossary defines Fit Mode, Contain, Cover, Pad, Stretch, and Pad Colour.
+- The `fit` field defaults to `contain` on the server when absent, so a stale client that still omits it keeps behaving exactly as before.
 - Soft file-count/size limits (default suggestion: ~200 files / 50MB per file) should be configurable, not hardcoded — see ADR-0002's framing of this as operator-controlled insurance, not a hard product constraint.
 - The Docker build's `libheif`-enabled `sharp`/libvips setup (ADR-0001) is a build/deployment concern, not something this spec's tests need to exercise directly, but the HEIC-input test fixture will fail if that build step is wrong — treat it as an implicit acceptance check.

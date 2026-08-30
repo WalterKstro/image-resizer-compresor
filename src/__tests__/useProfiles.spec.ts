@@ -1,5 +1,20 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { __resetProfilesForTests, useProfiles } from '../composables/useProfiles'
+import type { ProfileInput } from '../types/profile'
+
+const STORAGE_KEY = 'image-resizer:profiles'
+
+function validInput(overrides: Partial<ProfileInput> = {}): ProfileInput {
+  return {
+    name: 'shared',
+    width: 100,
+    height: 100,
+    fit: 'contain',
+    format: 'jpeg',
+    compressionLevel: 80,
+    ...overrides,
+  }
+}
 
 describe('useProfiles', () => {
   beforeEach(() => {
@@ -11,7 +26,7 @@ describe('useProfiles', () => {
     const a = useProfiles()
     const b = useProfiles()
 
-    const result = a.createProfile({ name: 'shared', maxWidth: 100, maxHeight: 100, format: 'jpeg', compressionLevel: 80 })
+    const result = a.createProfile(validInput({ name: 'shared' }))
 
     expect(result.ok).toBe(true)
     expect(b.profiles.value).toHaveLength(1)
@@ -21,9 +36,55 @@ describe('useProfiles', () => {
   it('rejects creating a Profile with a blank name', () => {
     const { createProfile, profiles } = useProfiles()
 
-    const result = createProfile({ name: '   ', maxWidth: 100, maxHeight: 100, format: 'jpeg', compressionLevel: 80 })
+    const result = createProfile(validInput({ name: '   ' }))
 
     expect(result.ok).toBe(false)
     expect(profiles.value).toHaveLength(0)
+  })
+
+  it('rejects an unknown Fit Mode', () => {
+    const { createProfile, profiles } = useProfiles()
+
+    const result = createProfile(validInput({ fit: 'bogus' as never }))
+
+    expect(result.ok).toBe(false)
+    expect(profiles.value).toHaveLength(0)
+  })
+
+  it('rejects a Pad Profile with an invalid Pad Colour', () => {
+    const { createProfile } = useProfiles()
+
+    const result = createProfile(validInput({ fit: 'pad', padColor: 'notacolor' }))
+
+    expect(result.ok).toBe(false)
+  })
+
+  it('drops padColor from a non-Pad Profile', () => {
+    const { createProfile, profiles } = useProfiles()
+
+    createProfile(validInput({ fit: 'contain', padColor: '#123456' }))
+
+    expect(profiles.value[0]).not.toHaveProperty('padColor')
+  })
+
+  it('migrates a pre-ADR-0007 Profile: maxWidth/maxHeight -> width/height, adds fit: contain', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([
+        { id: 'legacy-1', name: 'old', maxWidth: 800, maxHeight: 600, format: 'jpeg', compressionLevel: 70 },
+      ]),
+    )
+    __resetProfilesForTests()
+
+    const { profiles } = useProfiles()
+    const migrated = profiles.value[0]!
+
+    expect(migrated).toMatchObject({ id: 'legacy-1', name: 'old', width: 800, height: 600, fit: 'contain' })
+    expect(migrated).not.toHaveProperty('maxWidth')
+    expect(migrated).not.toHaveProperty('maxHeight')
+
+    // migration is written back to storage
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)!) as unknown[]
+    expect(stored[0]).not.toHaveProperty('maxWidth')
   })
 })

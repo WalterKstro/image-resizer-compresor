@@ -25,7 +25,7 @@ export function buildJobForm(overrides: JobFormOverrides = {}): FormData {
     'profiles',
     JSON.stringify(
       overrides.profiles ??
-        [{ name: 'thumbnail', maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 }],
+        [{ name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
     ),
   )
   form.append('namingPattern', overrides.namingPattern ?? 'banner_event_[sequential]')

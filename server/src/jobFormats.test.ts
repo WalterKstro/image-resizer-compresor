@@ -27,7 +27,7 @@ describe('Input format acceptance', () => {
     const zip = await submitAndAwaitJob(
       baseUrl,
       buildJobForm({
-        profiles: [{ name: 'out', maxWidth: 100, maxHeight: 100, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: 'out', width: 100, height: 100, format: 'jpeg', compressionLevel: 80 }],
         namingPattern: `${inputFormat}_[sequential]`,
         images: [{ blob: new Blob([input]), filename: `photo.${inputFormat}` }],
       }),
@@ -57,7 +57,7 @@ async function submitSingleOutput(outputFormat: 'png' | 'webp' | 'avif') {
   const zip = await submitAndAwaitJob(
     baseUrl,
     buildJobForm({
-      profiles: [{ name: 'out', maxWidth: 100, maxHeight: 100, format: outputFormat, compressionLevel: 80 }],
+      profiles: [{ name: 'out', width: 100, height: 100, format: outputFormat, compressionLevel: 80 }],
       namingPattern: 'photo_[sequential]',
       images: [{ blob: new Blob([input]), filename: 'photo.jpg' }],
     }),
@@ -99,7 +99,7 @@ describe('EXIF orientation and metadata', () => {
     const zip = await submitAndAwaitJob(
       baseUrl,
       buildJobForm({
-        profiles: [{ name: 'out', maxWidth: 400, maxHeight: 400, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: 'out', width: 400, height: 400, format: 'jpeg', compressionLevel: 80 }],
         namingPattern: 'rotated_[sequential]',
         images: [{ blob: new Blob([input]), filename: 'rotated.jpg' }],
       }),
@@ -132,7 +132,7 @@ describe('Animated input flattening', () => {
     const zip = await submitAndAwaitJob(
       baseUrl,
       buildJobForm({
-        profiles: [{ name: 'out', maxWidth: 100, maxHeight: 100, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: 'out', width: 100, height: 100, format: 'jpeg', compressionLevel: 80 }],
         namingPattern: 'anim_[sequential]',
         images: [{ blob: new Blob([animatedGif]), filename: 'anim.gif' }],
       }),

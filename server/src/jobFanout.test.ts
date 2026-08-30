@@ -19,7 +19,7 @@ describe('POST /api/jobs reserved-name and Open Profile validation', () => {
     const response = await fetch(`${baseUrl}/api/jobs`, {
       method: 'POST',
       body: buildJobForm({
-        profiles: [{ name: 'custom', maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: 'custom', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
       }),
     })
 
@@ -30,7 +30,7 @@ describe('POST /api/jobs reserved-name and Open Profile validation', () => {
     const response = await fetch(`${baseUrl}/api/jobs`, {
       method: 'POST',
       body: buildJobForm({
-        profiles: [{ name: 'open', maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: 'open', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
       }),
     })
 
@@ -42,8 +42,8 @@ describe('POST /api/jobs reserved-name and Open Profile validation', () => {
       method: 'POST',
       body: buildJobForm({
         profiles: [
-          { maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 },
-          { maxWidth: 60, maxHeight: 60, format: 'jpeg', compressionLevel: 80 },
+          { width: 50, height: 50, format: 'jpeg', compressionLevel: 80 },
+          { width: 60, height: 60, format: 'jpeg', compressionLevel: 80 },
         ],
       }),
     })
@@ -61,9 +61,9 @@ describe('Job fan-out across multiple Profiles and the Open Profile', () => {
       baseUrl,
       buildJobForm({
         profiles: [
-          { name: 'thumbnail', maxWidth: 50, maxHeight: 50, format: 'jpeg', compressionLevel: 80 },
-          { name: 'web', maxWidth: 150, maxHeight: 150, format: 'jpeg', compressionLevel: 80 },
-          { maxWidth: 30, maxHeight: 30, format: 'jpeg', compressionLevel: 80 },
+          { name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 },
+          { name: 'web', width: 150, height: 150, format: 'jpeg', compressionLevel: 80 },
+          { width: 30, height: 30, format: 'jpeg', compressionLevel: 80 },
         ],
         namingPattern: 'photo_[sequential]',
         images: [
@@ -87,7 +87,7 @@ describe('Job fan-out across multiple Profiles and the Open Profile', () => {
     const zip = await submitAndAwaitJob(
       baseUrl,
       buildJobForm({
-        profiles: [{ name: 'thumbnail', maxWidth: 10, maxHeight: 10, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: 'thumbnail', width: 10, height: 10, format: 'jpeg', compressionLevel: 80 }],
         namingPattern: 'img_[sequential]',
         images: images.map((buffer, i) => ({ blob: new Blob([buffer]), filename: `img-${i}.png` })),
       }),
