@@ -26,6 +26,23 @@ export interface Profile {
 
 export type ProfileInput = Omit<Profile, 'id'>
 
+// The processing settings shared by a saved Profile and the Open Profile —
+// everything except identity (`id`, `name`). Rendered by ProfileFields.vue.
+export type ProfileConfig = Omit<ProfileInput, 'name'>
+
+export function emptyProfileConfig(): ProfileConfig {
+  return {
+    width: 1920,
+    height: 1080,
+    fit: 'contain',
+    padColor: DEFAULT_PAD_COLOR,
+    format: 'jpeg',
+    compressionLevel: 80,
+  }
+}
+
+export const PROFILE_FORMATS: ProfileFormat[] = ['jpeg', 'png', 'webp', 'avif']
+
 // Keep in sync with server/src/profileValidation.ts's RESERVED_NAMES —
 // frontend and backend are separate packages with no shared module, so this
 // list is duplicated by necessity. See ticket 03 code-review Comments.

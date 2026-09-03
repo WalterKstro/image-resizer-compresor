@@ -11,18 +11,23 @@ const PNG_1PX = Buffer.from(
   'base64',
 )
 
-test('uploads a batch, selects a saved Profile plus an Open Profile, submits, and downloads the result', async ({
+test('creates a Profile inline, selects it plus a one-off config, submits, and downloads the result', async ({
   page,
 }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
   await page.reload()
 
-  // Create a saved Profile via the Profile management UI (ticket 07).
-  await page.getByRole('button', { name: 'Profiles' }).click()
-  await page.locator('input[name="name"]').fill('e2e-thumbnail')
-  await page.getByRole('button', { name: 'Create Profile' }).click()
-  await expect(page.getByRole('option', { name: 'e2e-thumbnail' })).toBeVisible()
+  // Create a saved Profile without leaving the Job form (ticket 11).
+  await page.getByRole('button', { name: 'Create your first Profile' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.locator('input[name="name"]').fill('e2e-thumbnail')
+  await dialog.getByRole('button', { name: 'Create Profile' }).click()
+
+  // The new Profile shows as a selectable card, already selected for this Job.
+  const card = page.getByTestId('profile-option').filter({ hasText: 'e2e-thumbnail' })
+  await expect(card).toBeVisible()
+  await expect(card.locator('input[type="checkbox"]')).toBeChecked()
 
   // Upload a small batch of images.
   await page.getByTestId('job-file-input').setInputFiles([
@@ -30,11 +35,9 @@ test('uploads a batch, selects a saved Profile plus an Open Profile, submits, an
     { name: 'photo-2.png', mimeType: 'image/png', buffer: PNG_1PX },
   ])
 
-  // Select the saved Profile.
-  await page.getByRole('option', { name: 'e2e-thumbnail' }).click()
-
-  // Configure the Open Profile too, combined with the saved Profile.
-  await page.getByRole('checkbox', { name: 'Use an Open Profile' }).check()
+  // Add a one-off configuration, combined with the saved Profile.
+  await page.getByTestId('open-profile-option').locator('input[type="checkbox"]').check()
+  await expect(page.getByTestId('open-profile-fields')).toBeVisible()
 
   await page.locator('input[name="namingPattern"]').fill('golden_path_[sequential]')
 

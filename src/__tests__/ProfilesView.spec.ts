@@ -15,7 +15,7 @@ describe('ProfilesView', () => {
     const wrapper = mount(ProfilesView)
 
     await wrapper.find('input[name="name"]').setValue('custom')
-    await wrapper.find('form').trigger('submit.prevent')
+    await wrapper.find('[data-testid="profile-form"]').trigger('submit.prevent')
 
     expect(wrapper.text().toLowerCase()).toContain('reserved')
     expect(wrapper.findAll('[data-testid="profile-row"]')).toHaveLength(0)
@@ -25,21 +25,34 @@ describe('ProfilesView', () => {
     const wrapper = mount(ProfilesView)
 
     await wrapper.find('input[name="name"]').setValue('OPEN')
-    await wrapper.find('form').trigger('submit.prevent')
+    await wrapper.find('[data-testid="profile-form"]').trigger('submit.prevent')
 
     expect(wrapper.text().toLowerCase()).toContain('reserved')
     expect(wrapper.findAll('[data-testid="profile-row"]')).toHaveLength(0)
   })
 
-  it('shows the Pad colour field only when the Fit mode is Pad', async () => {
+  it('creates a Profile and lists it with a spec summary, then resets the form', async () => {
     const wrapper = mount(ProfilesView)
 
-    expect(wrapper.find('input[name="padColor"]').exists()).toBe(false)
+    await wrapper.find('input[name="name"]').setValue('thumbnail')
+    await wrapper.find('[data-testid="profile-form"]').trigger('submit.prevent')
 
-    // form.fit is not a plain <input>; drive it through the component instance.
-    ;(wrapper.vm as unknown as { form: { fit: string } }).form.fit = 'pad'
-    await wrapper.vm.$nextTick()
+    const rows = wrapper.findAll('[data-testid="profile-row"]')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.text()).toContain('thumbnail')
+    // Contain (the default) is shown as an upper bound.
+    expect(rows[0]!.text()).toContain('≤1920×1080')
+    expect((wrapper.find('input[name="name"]').element as HTMLInputElement).value).toBe('')
+  })
 
-    expect(wrapper.find('input[name="padColor"]').exists()).toBe(true)
+  it('loads an existing Profile into the form for editing', async () => {
+    const wrapper = mount(ProfilesView)
+    await wrapper.find('input[name="name"]').setValue('banner')
+    await wrapper.find('[data-testid="profile-form"]').trigger('submit.prevent')
+
+    await wrapper.get('[data-testid="profile-row"] button').trigger('click') // "Edit"
+
+    expect((wrapper.find('input[name="name"]').element as HTMLInputElement).value).toBe('banner')
+    expect(wrapper.text()).toContain('Save')
   })
 })
