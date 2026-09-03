@@ -1,14 +1,6 @@
-import { FIT_MODES, type FitMode, type ProfileFormat } from '../types/profile'
+import { FIT_MODES, type FitMode, type ProfileConfig } from '../types/profile'
 
 const FIT_LABEL = new Map<FitMode, string>(FIT_MODES.map((mode) => [mode.value, mode.label]))
-
-export interface ProfileBadgeSource {
-  width: number
-  height: number
-  fit: FitMode
-  format: ProfileFormat
-  compressionLevel: number
-}
 
 export interface ProfileBadges {
   // Contain has no exact output size (see CONTEXT.md) — mark the box as an
@@ -19,12 +11,12 @@ export interface ProfileBadges {
   fit: string
 }
 
-export function profileBadges(source: ProfileBadgeSource): ProfileBadges {
-  const box = `${source.width}×${source.height}`
+export function profileBadges(config: ProfileConfig): ProfileBadges {
+  const box = `${config.width}×${config.height}`
   return {
-    dimensions: source.fit === 'contain' ? `≤${box}` : box,
-    format: source.format.toUpperCase(),
-    quality: `q${source.compressionLevel}`,
-    fit: FIT_LABEL.get(source.fit) ?? source.fit,
+    dimensions: config.fit === 'contain' ? `≤${box}` : box,
+    format: config.format.toUpperCase(),
+    quality: `q${config.compressionLevel}`,
+    fit: FIT_LABEL.get(config.fit) ?? config.fit,
   }
 }

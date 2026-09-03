@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { profileBadges } from '../utils/profileBadges'
-import type { ProfileBadgeSource } from '../utils/profileBadges'
+import type { ProfileConfig } from '../types/profile'
 
-function source(overrides: Partial<ProfileBadgeSource> = {}): ProfileBadgeSource {
+function source(overrides: Partial<ProfileConfig> = {}): ProfileConfig {
   return {
     width: 1920,
     height: 1080,

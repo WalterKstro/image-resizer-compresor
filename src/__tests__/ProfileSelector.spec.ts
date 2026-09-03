@@ -70,6 +70,15 @@ describe('ProfileSelector', () => {
     expect(last(emitted!)[0]).toHaveLength(1)
   })
 
+  it('toggles selection when the card itself (not just the checkbox) is clicked', async () => {
+    seed('banner')
+    mountSelector()
+
+    await wrapper.find('[data-testid="profile-option"]').trigger('click')
+
+    expect(last(wrapper.emitted('update:selectedProfileIds')!)[0]).toHaveLength(1)
+  })
+
   it('emits a config when the one-off card is enabled and null when disabled', async () => {
     mountSelector()
     const toggle = wrapper.find('[data-testid="open-profile-option"] input[type="checkbox"]')
@@ -89,6 +98,15 @@ describe('ProfileSelector', () => {
 
     await wrapper.find('[data-testid="open-profile-option"] input[type="checkbox"]').setValue(true)
     expect(wrapper.find('[data-testid="open-profile-fields"]').exists()).toBe(true)
+  })
+
+  it('unchecks the one-off card when the parent clears openProfile (two-way v-model)', async () => {
+    mountSelector()
+    await wrapper.find('[data-testid="open-profile-option"] input[type="checkbox"]').setValue(true)
+    expect(wrapper.find('[data-testid="open-profile-fields"]').exists()).toBe(true)
+
+    await wrapper.setProps({ openProfile: null })
+    expect(wrapper.find('[data-testid="open-profile-fields"]').exists()).toBe(false)
   })
 
   it('hides the name filter until there are more than 8 Profiles, then filters', async () => {

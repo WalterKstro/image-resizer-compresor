@@ -44,6 +44,24 @@ watch(openProfileEnabled, (enabled) => {
 watch(openConfig, (config) => {
   if (openProfileEnabled.value) openProfile.value = config
 })
+// Keep the card in sync when the parent drives the model (two-way v-model).
+watch(openProfile, (value) => {
+  const enabled = value !== null
+  if (value) openConfig.value = value
+  if (openProfileEnabled.value !== enabled) openProfileEnabled.value = enabled
+})
+
+function toggleProfile(id: string) {
+  if (props.disabled) return
+  selectedProfileIds.value = selectedProfileIds.value.includes(id)
+    ? selectedProfileIds.value.filter((selectedId) => selectedId !== id)
+    : [...selectedProfileIds.value, id]
+}
+
+function toggleOpenProfile() {
+  if (props.disabled) return
+  openProfileEnabled.value = !openProfileEnabled.value
+}
 
 // --- New / Edit Profile dialog ------------------------------------------
 
@@ -87,10 +105,7 @@ function onDialogSubmit(input: ProfileInput) {
       return
     }
     // Select the just-created Profile so it's part of this Job right away.
-    const created = profiles.value.find((profile) => profile.name === input.name)
-    if (created && !selectedProfileIds.value.includes(created.id)) {
-      selectedProfileIds.value = [...selectedProfileIds.value, created.id]
-    }
+    selectedProfileIds.value = [...selectedProfileIds.value, result.profile.id]
   }
   closeDialog()
 }
@@ -128,6 +143,7 @@ function onDialogSubmit(input: ProfileInput) {
         class="profile-card"
         data-testid="profile-option"
         :data-selected="selectedProfileIds.includes(profile.id)"
+        @click="toggleProfile(profile.id)"
       >
         <Checkbox
           v-model="selectedProfileIds"
@@ -135,8 +151,9 @@ function onDialogSubmit(input: ProfileInput) {
           :input-id="`profile-opt-${profile.id}`"
           :aria-label="profile.name"
           :disabled="props.disabled"
+          @click.stop
         />
-        <label :for="`profile-opt-${profile.id}`" class="profile-card-body">
+        <span class="profile-card-body">
           <span class="profile-card-name">{{ profile.name }}</span>
           <span class="profile-card-badges" aria-hidden="true">
             <span class="badge">{{ badges.dimensions }}</span>
@@ -144,7 +161,7 @@ function onDialogSubmit(input: ProfileInput) {
             <span class="badge">{{ badges.quality }}</span>
             <span class="badge badge-fit">{{ badges.fit }}</span>
           </span>
-        </label>
+        </span>
         <Button
           icon="pi pi-pencil"
           severity="secondary"
@@ -152,7 +169,7 @@ function onDialogSubmit(input: ProfileInput) {
           rounded
           :aria-label="`Edit ${profile.name}`"
           :disabled="props.disabled"
-          @click="openEditDialog(profile)"
+          @click.stop="openEditDialog(profile)"
         />
       </div>
 
@@ -160,17 +177,20 @@ function onDialogSubmit(input: ProfileInput) {
         class="profile-card profile-card-oneoff"
         data-testid="open-profile-option"
         :data-selected="openProfileEnabled"
+        @click="toggleOpenProfile"
       >
         <Checkbox
           v-model="openProfileEnabled"
           :binary="true"
           input-id="open-profile-toggle"
+          aria-label="One-off configuration"
           :disabled="props.disabled"
+          @click.stop
         />
-        <label for="open-profile-toggle" class="profile-card-body">
+        <span class="profile-card-body">
           <span class="profile-card-name">One-off configuration</span>
           <span class="profile-card-hint">Settings just for this Job — not saved</span>
-        </label>
+        </span>
       </div>
     </div>
 
@@ -233,10 +253,11 @@ function onDialogSubmit(input: ProfileInput) {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
+  padding: 0.4rem 0.75rem;
   border: 1px solid var(--p-content-border-color);
   border-radius: var(--p-content-border-radius, 6px);
   background: var(--p-content-background);
+  cursor: pointer;
 }
 
 .profile-card[data-selected='true'] {
@@ -247,10 +268,8 @@ function onDialogSubmit(input: ProfileInput) {
 .profile-card-body {
   display: flex;
   flex: 1;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-  cursor: pointer;
+  flex-direction: column;
+  gap: 0.15rem;
   min-width: 0;
 }
 

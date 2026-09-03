@@ -41,6 +41,19 @@ export function emptyProfileConfig(): ProfileConfig {
   }
 }
 
+// The ProfileConfig slice of a saved Profile / Profile input, with a Pad Colour
+// always present so the form has something to bind while Pad isn't selected.
+export function profileConfigFrom(source: ProfileConfig): ProfileConfig {
+  return {
+    width: source.width,
+    height: source.height,
+    fit: source.fit,
+    padColor: source.padColor ?? DEFAULT_PAD_COLOR,
+    format: source.format,
+    compressionLevel: source.compressionLevel,
+  }
+}
+
 export const PROFILE_FORMATS: ProfileFormat[] = ['jpeg', 'png', 'webp', 'avif']
 
 // Keep in sync with server/src/profileValidation.ts's RESERVED_NAMES —

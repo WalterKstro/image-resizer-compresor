@@ -2,8 +2,8 @@
 import { ref, useId } from 'vue'
 import ProfileFields from './ProfileFields.vue'
 import {
-  DEFAULT_PAD_COLOR,
   emptyProfileConfig,
+  profileConfigFrom,
   type ProfileConfig,
   type ProfileInput,
 } from '../types/profile'
@@ -27,16 +27,7 @@ const uid = useId()
 // keyed instance in ProfilesView, or the Dialog's own mount/unmount).
 const name = ref(props.initialValue?.name ?? '')
 const config = ref<ProfileConfig>(
-  props.initialValue
-    ? {
-        width: props.initialValue.width,
-        height: props.initialValue.height,
-        fit: props.initialValue.fit,
-        padColor: props.initialValue.padColor ?? DEFAULT_PAD_COLOR,
-        format: props.initialValue.format,
-        compressionLevel: props.initialValue.compressionLevel,
-      }
-    : emptyProfileConfig(),
+  props.initialValue ? profileConfigFrom(props.initialValue) : emptyProfileConfig(),
 )
 
 function onSubmit() {

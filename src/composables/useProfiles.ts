@@ -11,6 +11,7 @@ import {
 const STORAGE_KEY = 'image-resizer:profiles'
 
 type MutationResult = { ok: true } | { ok: false; error: string }
+type CreateResult = { ok: true; profile: Profile } | { ok: false; error: string }
 
 const FIT_MODE_VALUES = new Set<string>(FIT_MODES.map((mode) => mode.value))
 
@@ -117,14 +118,15 @@ export function useProfiles() {
     return rest
   }
 
-  function createProfile(input: ProfileInput): MutationResult {
+  function createProfile(input: ProfileInput): CreateResult {
     const validationError = validate(input)
     if (validationError) {
       return { ok: false, error: validationError }
     }
-    profiles.value.push({ ...normalize(input), id: crypto.randomUUID() })
+    const profile: Profile = { ...normalize(input), id: crypto.randomUUID() }
+    profiles.value.push(profile)
     persist()
-    return { ok: true }
+    return { ok: true, profile }
   }
 
   function updateProfile(id: string, input: ProfileInput): MutationResult {
