@@ -21,10 +21,10 @@ const profile = (overrides: Partial<NamedProfile> = {}): NamedProfile => ({
 })
 
 describe('buildJobArchive', () => {
-  it('runs every image against every Profile, filing the Open Profile under "custom"', async () => {
+  it('runs every image against every Profile, filing each under its name', async () => {
     const { zip } = await buildJobArchive(
       [await image('a.png'), await image('b.png')],
-      [profile({ name: 'web' }), profile({ name: undefined })],
+      [profile({ name: 'web' }), profile({ name: 'thumbnail' })],
       'photo_[sequential]',
     )
 
@@ -34,7 +34,7 @@ describe('buildJobArchive', () => {
       .sort()
 
     expect(names).toEqual(
-      ['custom/photo_1.jpg', 'custom/photo_2.jpg', 'web/photo_1.jpg', 'web/photo_2.jpg'].sort(),
+      ['thumbnail/photo_1.jpg', 'thumbnail/photo_2.jpg', 'web/photo_1.jpg', 'web/photo_2.jpg'].sort(),
     )
   })
 

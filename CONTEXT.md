@@ -1,6 +1,6 @@
 # Image Resizer & Compressor
 
-A personal, self-hosted web app for batch resizing, compressing, and converting images server-side, using reusable named Profiles or a one-off configuration entered per run.
+A personal, self-hosted web app for batch resizing, compressing, and converting images server-side, using reusable named Profiles.
 
 ## Language
 
@@ -8,12 +8,8 @@ A personal, self-hosted web app for batch resizing, compressing, and converting 
 A saved, named configuration of target dimensions (width/height), Fit Mode, compression level, and output format, reusable across Jobs.
 _Avoid_: Preset, template.
 
-**Open Profile**:
-A one-off configuration with the same shape as a Profile, entered at Job submission time. Not saved by default, though it can be saved as a new Profile afterward. Surfaced in the Job form as the **One-off configuration** card, the last entry in the Profile list.
-_Avoid_: Custom profile, ad-hoc profile, one-off profile (the concept is not a Profile).
-
 **Job**:
-A single batch run: a set of uploaded images processed against one or more selected Profiles, optionally combined with the Open Profile, producing one downloadable ZIP.
+A single batch run: a set of uploaded images processed against one or more selected Profiles, producing one downloadable ZIP.
 _Avoid_: Batch, run, task.
 
 **Naming Pattern**:

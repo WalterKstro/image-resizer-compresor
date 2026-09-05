@@ -33,19 +33,6 @@ describe('useProfiles', () => {
     expect(b.profiles.value[0]!.name).toBe('shared')
   })
 
-  it('rejects a reserved Profile name ("custom"/"open", case-insensitive) with a clear message', () => {
-    const { createProfile, profiles } = useProfiles()
-
-    const custom = createProfile(validInput({ name: 'custom' }))
-    const open = createProfile(validInput({ name: 'OPEN' }))
-
-    expect(custom.ok).toBe(false)
-    expect(open.ok).toBe(false)
-    if (!custom.ok) expect(custom.error.toLowerCase()).toContain('reserved')
-    if (!open.ok) expect(open.error.toLowerCase()).toContain('reserved')
-    expect(profiles.value).toHaveLength(0)
-  })
-
   it('rejects creating a Profile with a blank name', () => {
     const { createProfile, profiles } = useProfiles()
 

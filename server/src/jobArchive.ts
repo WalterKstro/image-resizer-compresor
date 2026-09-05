@@ -8,10 +8,8 @@ import { renderFilename } from './namingPattern.js'
 // exercises the fan-out, folder naming, and _failures.txt through one call.
 // jobProcessor.ts threads the result into the Job lifecycle.
 
-const OPEN_PROFILE_FOLDER = 'custom'
-
 export interface NamedProfile extends ProfileConfig {
-  name?: string
+  name: string
 }
 
 export interface JobImage {
@@ -28,12 +26,6 @@ export interface Failure {
 export interface JobArchive {
   zip: Buffer
   failures: Failure[]
-}
-
-// A Profile entry with no name, or a name that's empty/whitespace-only, is the
-// Open Profile — filed under the `custom` folder rather than a named one.
-export function isOpenProfileEntry(profile: NamedProfile): boolean {
-  return !profile.name || profile.name.trim().length === 0
 }
 
 function renderFailuresReport(failures: Failure[]): string {
@@ -56,7 +48,7 @@ export async function buildJobArchive(
   // ADR-0002; would need progress updates to tolerate out-of-order
   // completion). See ticket 03 code-review Comments.
   for (const profile of profiles) {
-    const folderName = isOpenProfileEntry(profile) ? OPEN_PROFILE_FOLDER : profile.name!.trim()
+    const folderName = profile.name.trim()
     const folder = zip.folder(folderName)!
 
     for (const [index, image] of images.entries()) {

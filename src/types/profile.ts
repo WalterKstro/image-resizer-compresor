@@ -13,7 +13,6 @@ export {
   FIT_MODES,
   PROFILE_FORMATS,
   DEFAULT_PAD_COLOR,
-  isReservedProfileName,
   isValidPadColor,
   isFitMode,
   isProfileFormat,
@@ -21,7 +20,7 @@ export {
   normalizeProfileConfig,
 } from '@shared/profileSchema'
 
-// The processing settings shared by a saved Profile and the Open Profile.
+// A saved Profile's processing settings.
 // A frontend Profile always carries an explicit Fit Mode (emptyProfileConfig
 // and the localStorage migration guarantee it), so it is required here even
 // though the wire type allows it to be absent.

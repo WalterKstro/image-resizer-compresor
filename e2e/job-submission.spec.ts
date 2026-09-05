@@ -11,9 +11,7 @@ const PNG_1PX = Buffer.from(
   'base64',
 )
 
-test('creates a Profile inline, selects it plus a one-off config, submits, and downloads the result', async ({
-  page,
-}) => {
+test('creates a Profile inline, selects it, submits, and downloads the result', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
   await page.reload()
@@ -34,10 +32,6 @@ test('creates a Profile inline, selects it plus a one-off config, submits, and d
     { name: 'photo-1.png', mimeType: 'image/png', buffer: PNG_1PX },
     { name: 'photo-2.png', mimeType: 'image/png', buffer: PNG_1PX },
   ])
-
-  // Add a one-off configuration, combined with the saved Profile.
-  await page.getByTestId('open-profile-option').locator('input[type="checkbox"]').check()
-  await expect(page.getByTestId('open-profile-fields')).toBeVisible()
 
   await page.locator('input[name="namingPattern"]').fill('golden_path_[sequential]')
 

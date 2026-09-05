@@ -68,22 +68,6 @@ describe('JobSubmissionView — the single Profile create/edit dialog', () => {
     expect(card.attributes('data-selected')).toBe('true')
   })
 
-  it('rejects a reserved Profile name ("custom"/"open") from the New Profile dialog with a clear message', async () => {
-    const form = await openCreateDialog()
-
-    const nameInput = form.querySelector('input[name="name"]') as HTMLInputElement
-    nameInput.value = 'custom'
-    nameInput.dispatchEvent(new Event('input'))
-    form.dispatchEvent(new Event('submit'))
-    await wrapper.vm.$nextTick()
-
-    expect(document.body.querySelector('[data-testid="profile-form"]')?.textContent?.toLowerCase()).toContain(
-      'reserved',
-    )
-    const { profiles } = useProfiles()
-    expect(profiles.value).toHaveLength(0)
-  })
-
   it('opens the same dialog prefilled when a Profile card requests editing', async () => {
     seed('banner', { fit: 'cover', width: 400, height: 400 })
     wrapper = mount(JobSubmissionView)

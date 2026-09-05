@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
 import { createApp } from './app.js'
-import { buildJobForm, pngBuffer, startTestServer, submitAndAwaitJob } from './testSupport.js'
+import { buildJobForm, startTestServer } from './testSupport.js'
 
 let server: Server
 let baseUrl: string
@@ -53,29 +53,25 @@ describe('POST /api/jobs duplicate and blank Profile names', () => {
     expect(response.status).toBe(400)
   })
 
-  it('rejects a reserved name with surrounding whitespace ("custom ")', async () => {
+  it('rejects a Profile with an empty-string name', async () => {
     const response = await fetch(`${baseUrl}/api/jobs`, {
       method: 'POST',
       body: buildJobForm({
-        profiles: [{ name: 'custom ', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
+        profiles: [{ name: '', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
       }),
     })
 
     expect(response.status).toBe(400)
   })
 
-  it('treats a Profile with an empty-string name as the Open Profile, filed under "custom"', async () => {
-    const image = await pngBuffer(10, 10)
-    const zip = await submitAndAwaitJob(
-      baseUrl,
-      buildJobForm({
-        profiles: [{ name: '', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
-        namingPattern: 'photo_[sequential]',
-        images: [{ blob: new Blob([image]), filename: 'a.png' }],
+  it('rejects a Profile whose name is blank/whitespace-only', async () => {
+    const response = await fetch(`${baseUrl}/api/jobs`, {
+      method: 'POST',
+      body: buildJobForm({
+        profiles: [{ name: '   ', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
       }),
-    )
+    })
 
-    expect(zip.file('custom/photo_1.jpg')).not.toBeNull()
-    expect(zip.file('photo_1.jpg')).toBeNull()
+    expect(response.status).toBe(400)
   })
 })

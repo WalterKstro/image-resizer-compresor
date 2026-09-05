@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useConfirm } from 'primevue/useconfirm'
-import ProfileFields from './ProfileFields.vue'
 import { useProfiles } from '../composables/useProfiles'
-import { emptyProfileConfig, type Profile, type ProfileConfig } from '../types/profile'
+import type { Profile } from '../types/profile'
 import { profileBadges } from '../utils/profileBadges'
 
 const selectedProfileIds = defineModel<string[]>('selectedProfileIds', { default: () => [] })
-const openProfile = defineModel<ProfileConfig | null>('openProfile', { default: null })
 
 const props = defineProps<{ disabled?: boolean }>()
 
@@ -30,35 +28,11 @@ const visibleCards = computed(() => {
     .map((profile) => ({ profile, badges: profileBadges(profile) }))
 })
 
-// --- Open Profile ("One-off configuration") -------------------------------
-
-// Kept across toggles so unchecking then re-checking restores the last config.
-const openConfig = ref<ProfileConfig>(openProfile.value ?? emptyProfileConfig())
-const openProfileEnabled = ref(openProfile.value !== null)
-
-watch(openProfileEnabled, (enabled) => {
-  openProfile.value = enabled ? openConfig.value : null
-})
-watch(openConfig, (config) => {
-  if (openProfileEnabled.value) openProfile.value = config
-})
-// Keep the card in sync when the parent drives the model (two-way v-model).
-watch(openProfile, (value) => {
-  const enabled = value !== null
-  if (value) openConfig.value = value
-  if (openProfileEnabled.value !== enabled) openProfileEnabled.value = enabled
-})
-
 function toggleProfile(id: string) {
   if (props.disabled) return
   selectedProfileIds.value = selectedProfileIds.value.includes(id)
     ? selectedProfileIds.value.filter((selectedId) => selectedId !== id)
     : [...selectedProfileIds.value, id]
-}
-
-function toggleOpenProfile() {
-  if (props.disabled) return
-  openProfileEnabled.value = !openProfileEnabled.value
 }
 
 // --- Delete selection ----------------------------------------------------
@@ -153,30 +127,6 @@ function confirmDelete() {
           @click.stop="emit('edit', profile)"
         />
       </div>
-
-      <div
-        class="profile-card profile-card-oneoff"
-        data-testid="open-profile-option"
-        :data-selected="openProfileEnabled"
-        @click="toggleOpenProfile"
-      >
-        <Checkbox
-          v-model="openProfileEnabled"
-          :binary="true"
-          input-id="open-profile-toggle"
-          aria-label="One-off configuration"
-          :disabled="props.disabled"
-          @click.stop
-        />
-        <span class="profile-card-body">
-          <span class="profile-card-name">One-off configuration</span>
-          <span class="profile-card-hint">Settings just for this Job — not saved</span>
-        </span>
-      </div>
-    </div>
-
-    <div v-if="openProfileEnabled" class="oneoff-fields" data-testid="open-profile-fields">
-      <ProfileFields v-model="openConfig" :disabled="props.disabled" />
     </div>
 
     <div v-if="hasDeleteSelection" class="selector-actions">
@@ -260,16 +210,6 @@ function confirmDelete() {
 .badge-fit {
   background: color-mix(in srgb, var(--p-primary-color) 16%, transparent);
   color: var(--p-text-color);
-}
-
-.profile-card-hint {
-  font-size: 0.8rem;
-  color: var(--p-text-muted-color, var(--p-text-color));
-}
-
-.oneoff-fields {
-  padding-left: 1rem;
-  border-left: 2px solid var(--p-content-border-color);
 }
 
 .selector-actions {

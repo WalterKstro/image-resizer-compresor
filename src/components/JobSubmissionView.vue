@@ -4,25 +4,23 @@ import ProfileSelector from './ProfileSelector.vue'
 import ProfileForm from './ProfileForm.vue'
 import { useProfiles } from '../composables/useProfiles'
 import { useJobSubmission } from '../composables/useJobSubmission'
-import type { Profile, ProfileConfig, ProfileInput } from '../types/profile'
+import type { Profile, ProfileInput } from '../types/profile'
 
 const { profiles, createProfile, updateProfile } = useProfiles()
-const { uiStatus, error, progress, failureCount, submittedOpenProfile, submit } = useJobSubmission()
+const { uiStatus, error, progress, failureCount, submit } = useJobSubmission()
 
 const files = ref<File[]>([])
 const selectedProfileIds = ref<string[]>([])
-const openProfile = ref<ProfileConfig | null>(null)
 const namingPattern = ref('')
 
 const selectedProfiles = computed(() =>
   profiles.value.filter((profile) => selectedProfileIds.value.includes(profile.id)),
 )
 
-// --- New / Edit / Save-Open-Profile-as Profile dialog ---------------------
+// --- New / Edit Profile dialog ---------------------------------------------
 // The single place Profiles are created or edited across the app: a generic
-// "New Profile" button below Submit Job, the per-card edit (pencil) in
-// ProfileSelector, and "Save Open Profile as" (prefilled) all open this
-// same modal.
+// "New Profile" button below Submit Job and the per-card edit (pencil) in
+// ProfileSelector both open this same modal.
 
 const dialogOpen = ref(false)
 const dialogEditingId = ref<string | null>(null)
@@ -39,14 +37,6 @@ function openCreateDialog() {
 function openEditDialog(profile: Profile) {
   dialogEditingId.value = profile.id
   dialogInitialValue.value = profile
-  dialogError.value = null
-  dialogOpen.value = true
-}
-
-function openSaveOpenProfileDialog() {
-  if (!submittedOpenProfile.value) return
-  dialogEditingId.value = null
-  dialogInitialValue.value = { name: '', ...submittedOpenProfile.value }
   dialogError.value = null
   dialogOpen.value = true
 }
@@ -101,7 +91,6 @@ async function onSubmit() {
   await submit({
     files: files.value,
     profiles: selectedProfiles.value,
-    openProfile: openProfile.value ? { ...openProfile.value } : null,
     namingPattern: namingPattern.value,
   })
 }
@@ -135,7 +124,6 @@ async function onSubmit() {
         <label>Profiles</label>
         <ProfileSelector
           v-model:selected-profile-ids="selectedProfileIds"
-          v-model:open-profile="openProfile"
           :disabled="isBusy"
           @edit="openEditDialog"
         />
@@ -187,15 +175,6 @@ async function onSubmit() {
       {{ failureCount }} image/Profile {{ failureCount === 1 ? 'combination' : 'combinations' }} failed
       — see _failures.txt in the download for details.
     </Message>
-
-    <Button
-      v-if="submittedOpenProfile"
-      type="button"
-      label="Save Open Profile as…"
-      icon="pi pi-save"
-      severity="secondary"
-      @click="openSaveOpenProfileDialog"
-    />
   </div>
 
   <Dialog

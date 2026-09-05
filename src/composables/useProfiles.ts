@@ -1,7 +1,6 @@
 import { ref } from 'vue'
 import {
   isFitMode,
-  isReservedProfileName,
   normalizeProfileConfig,
   validateProfileConfig,
   type FitMode,
@@ -69,10 +68,6 @@ function loadProfiles(): Profile[] {
   return migrated
 }
 
-function reservedNameError(name: string): string {
-  return `"${name}" is reserved for the Open Profile's output folder and can't be used as a Profile name.`
-}
-
 // Module-level singleton: every caller must share one reactive list, so a
 // Profile created via the dialog in JobSubmissionView is immediately
 // visible in ProfileSelector's card list without a page reload.
@@ -90,14 +85,9 @@ export function useProfiles() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles.value))
   }
 
-  // Name rules are frontend-only (the server names the Open Profile's folder,
-  // not the user); the rest of the config is validated by the shared schema.
   function validate(input: ProfileInput): string | null {
     if (input.name.trim().length === 0) {
       return 'Profile name is required.'
-    }
-    if (isReservedProfileName(input.name)) {
-      return reservedNameError(input.name)
     }
     return validateProfileConfig(input)
   }

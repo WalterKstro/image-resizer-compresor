@@ -10,7 +10,6 @@ export type JobUiStatus = 'idle' | 'submitting' | 'processing' | 'completed' | '
 export interface SubmitParams {
   files: File[]
   profiles: Profile[]
-  openProfile: ProfileConfig | null
   namingPattern: string
 }
 
@@ -20,9 +19,9 @@ interface JobStatusResponse {
   failureCount?: number
 }
 
-// The processing config sent to the server, shared by saved Profiles and the
-// Open Profile: the ProfileConfig slice (no id / name), with padColor dropped
-// unless Pad is selected (normalizeProfileConfig — the shared rule).
+// The processing config sent to the server: the ProfileConfig slice (no
+// id / name), with padColor dropped unless Pad is selected
+// (normalizeProfileConfig — the shared rule).
 function toPayloadConfig(config: ProfileConfig) {
   return normalizeProfileConfig(profileConfigFrom(config))
 }
@@ -42,10 +41,6 @@ export function useJobSubmission() {
   const progress = ref<{ done: number; total: number } | null>(null)
   const failureCount = ref<number | null>(null)
   const jobId = ref<string | null>(null)
-  // The Open Profile config actually submitted with the current/last Job —
-  // distinct from the live form, which the user may keep editing while the
-  // Job is still processing.
-  const submittedOpenProfile = ref<ProfileConfig | null>(null)
 
   let cancelled = false
   onUnmounted(() => {
@@ -97,8 +92,8 @@ export function useJobSubmission() {
       error.value = `Naming pattern must include the ${SEQUENTIAL_TOKEN} token.`
       return
     }
-    if (params.profiles.length === 0 && !params.openProfile) {
-      error.value = 'Select at least one Profile or configure the Open Profile.'
+    if (params.profiles.length === 0) {
+      error.value = 'Select at least one Profile.'
       return
     }
     if (params.files.length === 0) {
@@ -107,12 +102,11 @@ export function useJobSubmission() {
     }
 
     uiStatus.value = 'submitting'
-    submittedOpenProfile.value = params.openProfile
 
-    const payloadProfiles = [
-      ...params.profiles.map((profile) => ({ name: profile.name, ...toPayloadConfig(profile) })),
-      ...(params.openProfile ? [toPayloadConfig(params.openProfile)] : []),
-    ]
+    const payloadProfiles = params.profiles.map((profile) => ({
+      name: profile.name,
+      ...toPayloadConfig(profile),
+    }))
 
     const formData = new FormData()
     formData.append('profiles', JSON.stringify(payloadProfiles))
@@ -143,5 +137,5 @@ export function useJobSubmission() {
     void poll(body.jobId)
   }
 
-  return { uiStatus, error, progress, failureCount, jobId, submittedOpenProfile, submit, reset }
+  return { uiStatus, error, progress, failureCount, jobId, submit, reset }
 }

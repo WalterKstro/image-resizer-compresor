@@ -14,46 +14,8 @@ afterAll(() => {
   server.close()
 })
 
-describe('POST /api/jobs reserved-name and Open Profile validation', () => {
-  it('rejects a named Profile called "custom"', async () => {
-    const response = await fetch(`${baseUrl}/api/jobs`, {
-      method: 'POST',
-      body: buildJobForm({
-        profiles: [{ name: 'custom', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
-      }),
-    })
-
-    expect(response.status).toBe(400)
-  })
-
-  it('rejects a named Profile called "open"', async () => {
-    const response = await fetch(`${baseUrl}/api/jobs`, {
-      method: 'POST',
-      body: buildJobForm({
-        profiles: [{ name: 'open', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
-      }),
-    })
-
-    expect(response.status).toBe(400)
-  })
-
-  it('rejects more than one Open Profile (unnamed entry) per Job', async () => {
-    const response = await fetch(`${baseUrl}/api/jobs`, {
-      method: 'POST',
-      body: buildJobForm({
-        profiles: [
-          { width: 50, height: 50, format: 'jpeg', compressionLevel: 80 },
-          { width: 60, height: 60, format: 'jpeg', compressionLevel: 80 },
-        ],
-      }),
-    })
-
-    expect(response.status).toBe(400)
-  })
-})
-
-describe('Job fan-out across multiple Profiles and the Open Profile', () => {
-  it('runs every image against every selected Profile, splitting the Open Profile into a "custom" folder', async () => {
+describe('Job fan-out across multiple Profiles', () => {
+  it('runs every image against every selected Profile, filing each under its own name', async () => {
     const imageA = await pngBuffer(200, 100, { r: 255, g: 0, b: 0 })
     const imageB = await pngBuffer(200, 100, { r: 0, g: 255, b: 0 })
 
@@ -63,7 +25,6 @@ describe('Job fan-out across multiple Profiles and the Open Profile', () => {
         profiles: [
           { name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 },
           { name: 'web', width: 150, height: 150, format: 'jpeg', compressionLevel: 80 },
-          { width: 30, height: 30, format: 'jpeg', compressionLevel: 80 },
         ],
         namingPattern: 'photo_[sequential]',
         images: [
@@ -75,7 +36,7 @@ describe('Job fan-out across multiple Profiles and the Open Profile', () => {
 
     const filenames = Object.keys(zip.files).filter((name) => !zip.files[name]!.dir)
     expect(filenames.sort()).toEqual(
-      ['thumbnail/photo_1.jpg', 'thumbnail/photo_2.jpg', 'web/photo_1.jpg', 'web/photo_2.jpg', 'custom/photo_1.jpg', 'custom/photo_2.jpg'].sort(),
+      ['thumbnail/photo_1.jpg', 'thumbnail/photo_2.jpg', 'web/photo_1.jpg', 'web/photo_2.jpg'].sort(),
     )
   })
 

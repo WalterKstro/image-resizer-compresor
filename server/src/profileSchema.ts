@@ -20,9 +20,9 @@ export const PROFILE_FORMATS = ['jpeg', 'png', 'webp', 'avif'] as const satisfie
 
 export const DEFAULT_PAD_COLOR = '#ffffff'
 
-// The processing settings shared by a saved Profile and the Open Profile:
-// everything except identity. `fit` is optional on the wire — a missing value
-// means Contain (see ADR-0007) so a stale client keeps working.
+// A saved Profile's processing settings: everything except identity. `fit` is
+// optional on the wire — a missing value means Contain (see ADR-0007) so a
+// stale client keeps working.
 export interface ProfileConfig {
   width: number
   height: number
@@ -32,14 +32,6 @@ export interface ProfileConfig {
   padColor?: string
   format: ProfileFormat
   compressionLevel: number
-}
-
-// Reserved for the Open Profile's output folder — cannot be used as a Profile
-// name on either side.
-const RESERVED_NAMES = new Set(['custom', 'open'])
-
-export function isReservedProfileName(name: string): boolean {
-  return RESERVED_NAMES.has(name.trim().toLowerCase())
 }
 
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
