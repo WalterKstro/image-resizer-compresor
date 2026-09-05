@@ -1,8 +1,9 @@
 import express, { type Express, type ErrorRequestHandler } from 'express'
 import multer from 'multer'
 import { isValidNamingPattern } from './namingPattern.js'
-import { createJob, getJob } from './jobStore.js'
-import { runJob, type NamedProfile } from './jobProcessor.js'
+import { startJob, getJob } from './job.js'
+import { runJob } from './jobProcessor.js'
+import type { NamedProfile } from './jobArchive.js'
 import { validateProfiles } from './profileValidation.js'
 import { getDefaultLimits, getDefaultRetentionMs, type Limits } from './config.js'
 
@@ -62,11 +63,12 @@ export function createApp(options: CreateAppOptions = {}): Express {
     }
 
     const images = files.map((file) => ({ buffer: file.buffer, filename: file.originalname }))
-    const job = createJob(images.length * profiles.length)
+    const cardinality = images.length * profiles.length
+    const job = startJob(cardinality, retentionMs)
 
     res.status(202).json({ jobId: job.id })
 
-    void runJob(job, images, profiles, namingPattern, retentionMs)
+    void runJob(job, images, profiles, namingPattern)
   })
 
   app.get('/api/jobs/:jobId', (req, res) => {

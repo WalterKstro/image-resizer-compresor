@@ -33,6 +33,19 @@ describe('useProfiles', () => {
     expect(b.profiles.value[0]!.name).toBe('shared')
   })
 
+  it('rejects a reserved Profile name ("custom"/"open", case-insensitive) with a clear message', () => {
+    const { createProfile, profiles } = useProfiles()
+
+    const custom = createProfile(validInput({ name: 'custom' }))
+    const open = createProfile(validInput({ name: 'OPEN' }))
+
+    expect(custom.ok).toBe(false)
+    expect(open.ok).toBe(false)
+    if (!custom.ok) expect(custom.error.toLowerCase()).toContain('reserved')
+    if (!open.ok) expect(open.error.toLowerCase()).toContain('reserved')
+    expect(profiles.value).toHaveLength(0)
+  })
+
   it('rejects creating a Profile with a blank name', () => {
     const { createProfile, profiles } = useProfiles()
 
@@ -57,6 +70,22 @@ describe('useProfiles', () => {
     const result = createProfile(validInput({ fit: 'pad', padColor: 'notacolor' }))
 
     expect(result.ok).toBe(false)
+  })
+
+  it('rejects an unsupported output format', () => {
+    const { createProfile, profiles } = useProfiles()
+
+    const result = createProfile(validInput({ format: 'tiff' as never }))
+
+    expect(result.ok).toBe(false)
+    expect(profiles.value).toHaveLength(0)
+  })
+
+  it('rejects a compression level outside 0–100', () => {
+    const { createProfile } = useProfiles()
+
+    expect(createProfile(validInput({ compressionLevel: 150 })).ok).toBe(false)
+    expect(createProfile(validInput({ compressionLevel: -1 })).ok).toBe(false)
   })
 
   it('drops padColor from a non-Pad Profile', () => {

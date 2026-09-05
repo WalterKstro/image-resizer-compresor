@@ -1,25 +1,16 @@
 import { onUnmounted, ref } from 'vue'
-import type { FitMode, Profile, ProfileFormat } from '../types/profile'
+import { SEQUENTIAL_TOKEN, isValidNamingPattern } from '@shared/namingPattern'
+import { normalizeProfileConfig, profileConfigFrom } from '../types/profile'
+import type { Profile, ProfileConfig } from '../types/profile'
 
-// Keep in sync with server/src/namingPattern.ts's SEQUENTIAL_TOKEN.
-const SEQUENTIAL_TOKEN = '[sequential]'
 const POLL_INTERVAL_MS = 1000
-
-export interface OpenProfileConfig {
-  width: number
-  height: number
-  fit: FitMode
-  padColor?: string
-  format: ProfileFormat
-  compressionLevel: number
-}
 
 export type JobUiStatus = 'idle' | 'submitting' | 'processing' | 'completed' | 'failed'
 
 export interface SubmitParams {
   files: File[]
   profiles: Profile[]
-  openProfile: OpenProfileConfig | null
+  openProfile: ProfileConfig | null
   namingPattern: string
 }
 
@@ -30,16 +21,10 @@ interface JobStatusResponse {
 }
 
 // The processing config sent to the server, shared by saved Profiles and the
-// Open Profile. padColor is only sent for Pad — matches the server default.
-function toPayloadConfig(config: OpenProfileConfig) {
-  return {
-    width: config.width,
-    height: config.height,
-    fit: config.fit,
-    ...(config.fit === 'pad' && config.padColor ? { padColor: config.padColor } : {}),
-    format: config.format,
-    compressionLevel: config.compressionLevel,
-  }
+// Open Profile: the ProfileConfig slice (no id / name), with padColor dropped
+// unless Pad is selected (normalizeProfileConfig — the shared rule).
+function toPayloadConfig(config: ProfileConfig) {
+  return normalizeProfileConfig(profileConfigFrom(config))
 }
 
 function triggerDownload(jobId: string): void {
@@ -60,7 +45,7 @@ export function useJobSubmission() {
   // The Open Profile config actually submitted with the current/last Job —
   // distinct from the live form, which the user may keep editing while the
   // Job is still processing.
-  const submittedOpenProfile = ref<OpenProfileConfig | null>(null)
+  const submittedOpenProfile = ref<ProfileConfig | null>(null)
 
   let cancelled = false
   onUnmounted(() => {
@@ -108,7 +93,7 @@ export function useJobSubmission() {
   async function submit(params: SubmitParams): Promise<void> {
     reset()
 
-    if (!params.namingPattern.includes(SEQUENTIAL_TOKEN)) {
+    if (!isValidNamingPattern(params.namingPattern)) {
       error.value = `Naming pattern must include the ${SEQUENTIAL_TOKEN} token.`
       return
     }

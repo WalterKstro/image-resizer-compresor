@@ -1,34 +1,38 @@
-export type ProfileFormat = 'jpeg' | 'png' | 'webp' | 'avif'
+// The frontend's single import surface for the Profile schema. The contract
+// itself — types, Fit Modes, Pad Colour and reserved-name rules, config
+// validation and normalization — lives in server/src/profileSchema.ts (the
+// server is the trust boundary) and is re-exported here through the @shared
+// alias. This file adds only the frontend-only identity layer and form
+// factories. UI copy for the Fit Modes is in ../utils/fitModeCopy.
 
-// Per-Profile Fit Mode. Keep in sync with server/src/imageProcessing.ts's
-// FitMode. See CONTEXT.md's "Fit Mode" glossary entry and ADR-0007.
-export type FitMode = 'contain' | 'cover' | 'pad' | 'stretch'
+import type { ProfileConfig as WireProfileConfig, FitMode } from '@shared/profileSchema'
+import { DEFAULT_PAD_COLOR } from '@shared/profileSchema'
 
-export const FIT_MODES: { value: FitMode; label: string; hint: string }[] = [
-  { value: 'contain', label: 'Contain', hint: 'Fit within width×height, keep aspect, never crop/pad/upscale' },
-  { value: 'cover', label: 'Cover', hint: 'Exactly width×height, fill and center-crop' },
-  { value: 'pad', label: 'Pad', hint: 'Exactly width×height, fit and pad with a background colour' },
-  { value: 'stretch', label: 'Stretch', hint: 'Exactly width×height, distort to fit' },
-]
+export type { FitMode, ProfileFormat } from '@shared/profileSchema'
+export {
+  FIT_MODES,
+  PROFILE_FORMATS,
+  DEFAULT_PAD_COLOR,
+  isReservedProfileName,
+  isValidPadColor,
+  isFitMode,
+  isProfileFormat,
+  validateProfileConfig,
+  normalizeProfileConfig,
+} from '@shared/profileSchema'
 
-export const DEFAULT_PAD_COLOR = '#ffffff'
+// The processing settings shared by a saved Profile and the Open Profile.
+// A frontend Profile always carries an explicit Fit Mode (emptyProfileConfig
+// and the localStorage migration guarantee it), so it is required here even
+// though the wire type allows it to be absent.
+export type ProfileConfig = WireProfileConfig & { fit: FitMode }
 
-export interface Profile {
+export interface Profile extends ProfileConfig {
   id: string
   name: string
-  width: number
-  height: number
-  fit: FitMode
-  padColor?: string
-  format: ProfileFormat
-  compressionLevel: number
 }
 
 export type ProfileInput = Omit<Profile, 'id'>
-
-// The processing settings shared by a saved Profile and the Open Profile —
-// everything except identity (`id`, `name`). Rendered by ProfileFields.vue.
-export type ProfileConfig = Omit<ProfileInput, 'name'>
 
 export function emptyProfileConfig(): ProfileConfig {
   return {
@@ -52,21 +56,4 @@ export function profileConfigFrom(source: ProfileConfig): ProfileConfig {
     format: source.format,
     compressionLevel: source.compressionLevel,
   }
-}
-
-export const PROFILE_FORMATS: ProfileFormat[] = ['jpeg', 'png', 'webp', 'avif']
-
-// Keep in sync with server/src/profileValidation.ts's RESERVED_NAMES —
-// frontend and backend are separate packages with no shared module, so this
-// list is duplicated by necessity. See ticket 03 code-review Comments.
-const RESERVED_NAMES = new Set(['custom', 'open'])
-
-export function isReservedProfileName(name: string): boolean {
-  return RESERVED_NAMES.has(name.trim().toLowerCase())
-}
-
-const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
-
-export function isValidPadColor(value: string): boolean {
-  return value.toLowerCase() === 'transparent' || HEX_COLOR.test(value)
 }

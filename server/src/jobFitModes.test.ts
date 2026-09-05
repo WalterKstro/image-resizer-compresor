@@ -156,6 +156,11 @@ describe('Fit Mode validation', () => {
     { label: 'an invalid padColor', profile: { name: 'p', width: 10, height: 10, fit: 'pad', padColor: 'notacolor', format: 'jpeg', compressionLevel: 80 } },
     { label: 'a missing width', profile: { name: 'p', height: 10, format: 'jpeg', compressionLevel: 80 } },
     { label: 'a non-positive height', profile: { name: 'p', width: 10, height: 0, format: 'jpeg', compressionLevel: 80 } },
+    { label: 'an unsupported output format', profile: { name: 'p', width: 10, height: 10, format: 'tiff', compressionLevel: 80 } },
+    { label: 'a missing format', profile: { name: 'p', width: 10, height: 10, compressionLevel: 80 } },
+    { label: 'a compression level above 100', profile: { name: 'p', width: 10, height: 10, format: 'jpeg', compressionLevel: 150 } },
+    { label: 'a negative compression level', profile: { name: 'p', width: 10, height: 10, format: 'jpeg', compressionLevel: -1 } },
+    { label: 'a non-numeric compression level', profile: { name: 'p', width: 10, height: 10, format: 'jpeg', compressionLevel: 'high' } },
   ]
 
   for (const { label, profile } of cases) {

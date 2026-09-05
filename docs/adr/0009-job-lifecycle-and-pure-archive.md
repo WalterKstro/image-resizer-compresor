@@ -1,0 +1,34 @@
+# The Job lifecycle is one module; the archive build is a pure function
+
+The Job run was spread over four modules: `jobStore.ts` exposed
+`updateJob(Partial<Job>)` (any field, any order, no enforced state machine),
+`jobCleanup.ts` was a six-line `setTimeout` wrapper, `app.ts` and
+`jobProcessor.ts` each computed the fan-out cardinality
+(`images.length * profiles.length`), and every Job test drove the work through
+`POST /api/jobs` plus a live polling loop because the ZIP-building logic was
+welded to `updateJob` and `scheduleCleanup`.
+
+We split it two ways:
+
+- **`job.ts`** owns the lifecycle: `startJob(cardinality, retentionMs)` →
+  `beginProcessing` → `reportProgress` → `completeJob` | `failJob` →
+  `getJob`. One verb per legal transition instead of an open `Partial`. The
+  retention timer is scheduled inside `completeJob` / `failJob`; retention
+  rides on the Job record from `startJob`. Absorbs `jobStore.ts` and
+  `jobCleanup.ts`, both deleted.
+- **`jobArchive.ts`** is the pure core: `buildJobArchive(images, profiles,
+  namingPattern, onProgress?) → { zip, failures }`. No store, no HTTP, no
+  timers. Owns `NamedProfile`, `isOpenProfileEntry`, and the Open-Profile →
+  `custom` folder rule.
+- **`jobProcessor.ts`** shrinks to glue: call `buildJobArchive`, thread its
+  result and progress into `job.ts`.
+
+## Consequences
+
+- Cardinality is computed once, in `app.ts`, and passed to `startJob`;
+  `jobProcessor` reads `job.progress.total`.
+- `buildJobArchive` is tested directly (`jobArchive.test.ts`) — fan-out,
+  folder naming, `_failures.txt`, progress callback — with no server boot.
+- HTTP behaviour and the `GET /api/jobs/:id` response shape are unchanged;
+  the existing HTTP-level tests all still pass untouched.
+- `runJob` no longer takes `retentionMs`.

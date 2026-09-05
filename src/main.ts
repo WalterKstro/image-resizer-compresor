@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
 import PrimeVue from 'primevue/config'
+import ConfirmationService from 'primevue/confirmationservice'
 import Aura from '@primevue/themes/aura'
 import 'primeicons/primeicons.css'
 import './assets/main.css'
@@ -14,4 +15,5 @@ createApp(App)
       },
     },
   })
+  .use(ConfirmationService)
   .mount('#app')

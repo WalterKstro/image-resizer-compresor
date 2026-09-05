@@ -1,4 +1,6 @@
-const SEQUENTIAL_TOKEN = '[sequential]'
+// Shared with the frontend through the @shared alias (see ADR-0008): the
+// client checks the pattern before submitting, the server enforces it.
+export const SEQUENTIAL_TOKEN = '[sequential]'
 
 const EXTENSION_BY_FORMAT: Record<string, string> = {
   jpeg: 'jpg',

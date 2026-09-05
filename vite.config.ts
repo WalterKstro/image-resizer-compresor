@@ -20,6 +20,9 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // The Profile schema is owned by the server (the trust boundary) and
+      // mirrored here — see server/src/profileSchema.ts.
+      '@shared': fileURLToPath(new URL('./server/src', import.meta.url)),
     },
   },
   server: {

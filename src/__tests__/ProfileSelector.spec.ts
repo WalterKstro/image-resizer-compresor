@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { defineComponent } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
+import ConfirmDialog from 'primevue/confirmdialog'
 import ProfileSelector from '../components/ProfileSelector.vue'
 import { __resetProfilesForTests, useProfiles } from '../composables/useProfiles'
-import type { ProfileInput } from '../types/profile'
+import type { ProfileConfig, ProfileInput } from '../types/profile'
 
 const last = <T>(items: T[]): T => items[items.length - 1]!
 
@@ -31,6 +33,31 @@ function mountSelector() {
       'onUpdate:openProfile': (v: unknown) => wrapper.setProps({ openProfile: v }),
     },
   })
+  return wrapper
+}
+
+// Deleting a Profile goes through a real PrimeVue ConfirmDialog, which is
+// mounted once at the app root (see App.vue) — mount it alongside
+// ProfileSelector here so the confirmation's accept button actually renders.
+function mountSelectorWithConfirm() {
+  const Host = defineComponent({
+    components: { ProfileSelector, ConfirmDialog },
+    data() {
+      return { selectedProfileIds: [] as string[], openProfile: null as ProfileConfig | null }
+    },
+    template: `
+      <div>
+        <ConfirmDialog />
+        <ProfileSelector
+          :selected-profile-ids="selectedProfileIds"
+          :open-profile="openProfile"
+          @update:selected-profile-ids="selectedProfileIds = $event"
+          @update:open-profile="openProfile = $event"
+        />
+      </div>
+    `,
+  })
+  wrapper = mount(Host)
   return wrapper
 }
 
@@ -125,36 +152,71 @@ describe('ProfileSelector', () => {
     expect(cards[0]!.text()).toContain('zzz-extra')
   })
 
-  it('offers a prominent create button and opens the New Profile dialog when there are no Profiles', async () => {
+  it('invites the user to the New Profile button below Submit Job when there are no Profiles', () => {
     mountSelector()
     expect(wrapper.find('[data-testid="profile-option"]').exists()).toBe(false)
-
-    const createButton = wrapper
-      .findAll('button')
-      .find((b) => b.text().includes('Create your first Profile'))!
-    await createButton.trigger('click')
-    await wrapper.vm.$nextTick()
-
-    expect(document.body.querySelector('[data-testid="profile-form"]')).not.toBeNull()
+    expect(wrapper.text()).toContain('use New Profile below to create one')
+    expect(wrapper.findAll('button').some((b) => b.text().includes('Create your first Profile'))).toBe(
+      false,
+    )
   })
 
-  it('auto-selects a Profile created through the dialog', async () => {
+  it('emits edit with the Profile when its pencil button is clicked', async () => {
+    seed('banner')
     mountSelector()
-    const createButton = wrapper
-      .findAll('button')
-      .find((b) => b.text().includes('Create your first Profile'))!
-    await createButton.trigger('click')
-    await wrapper.vm.$nextTick()
 
-    const form = document.body.querySelector('[data-testid="profile-form"]')!
-    const nameInput = form.querySelector('input[name="name"]') as HTMLInputElement
-    nameInput.value = 'from-dialog'
-    nameInput.dispatchEvent(new Event('input'))
-    form.dispatchEvent(new Event('submit'))
-    await wrapper.vm.$nextTick()
+    await wrapper.find('[data-testid="profile-option"] button').trigger('click')
 
-    const emitted = wrapper.emitted('update:selectedProfileIds')
+    const emitted = wrapper.emitted('edit')
     expect(emitted).toBeTruthy()
-    expect(last(emitted!)[0]).toHaveLength(1)
+    expect((emitted![0]![0] as { name: string }).name).toBe('banner')
+  })
+
+  it('shows a Delete button, sized to the delete-marked Profiles, only once at least one is marked', async () => {
+    seed('banner')
+    seed('logo')
+    mountSelector()
+
+    expect(wrapper.findAll('button').some((b) => b.text().includes('Delete'))).toBe(false)
+
+    const deleteCheckboxes = wrapper.findAll('.delete-checkbox-wrap input[type="checkbox"]')
+    await deleteCheckboxes[0]!.setValue(true)
+
+    const deleteButton = wrapper.findAll('button').find((b) => b.text().includes('Delete'))!
+    expect(deleteButton.text()).toContain('Delete (1)')
+
+    await deleteCheckboxes[1]!.setValue(true)
+    expect(
+      wrapper.findAll('button').find((b) => b.text().includes('Delete'))!.text(),
+    ).toContain('Delete (2)')
+  })
+
+  it('deletes only the marked Profiles once the confirmation is accepted', async () => {
+    seed('banner')
+    seed('logo')
+    mountSelectorWithConfirm()
+
+    await wrapper.find('.delete-checkbox-wrap input[type="checkbox"]').setValue(true)
+    await wrapper.findAll('button').find((b) => b.text().includes('Delete'))!.trigger('click')
+    await wrapper.vm.$nextTick()
+
+    const acceptButton = Array.from(document.body.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Delete'),
+    ) as HTMLButtonElement
+    acceptButton.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    const cards = wrapper.findAll('[data-testid="profile-option"]')
+    expect(cards).toHaveLength(1)
+    expect(cards[0]!.text()).toContain('logo')
+  })
+
+  it("doesn't touch the job-inclusion selection checkbox when marking a Profile for deletion", async () => {
+    seed('banner')
+    mountSelector()
+
+    await wrapper.find('.delete-checkbox-wrap input[type="checkbox"]').setValue(true)
+
+    expect(wrapper.emitted('update:selectedProfileIds')).toBeFalsy()
   })
 })

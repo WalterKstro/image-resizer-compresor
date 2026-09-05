@@ -1,24 +1,81 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import ProfileSelector from './ProfileSelector.vue'
+import ProfileForm from './ProfileForm.vue'
 import { useProfiles } from '../composables/useProfiles'
 import { useJobSubmission } from '../composables/useJobSubmission'
-import type { ProfileConfig } from '../types/profile'
+import type { Profile, ProfileConfig, ProfileInput } from '../types/profile'
 
-const { profiles, createProfile } = useProfiles()
+const { profiles, createProfile, updateProfile } = useProfiles()
 const { uiStatus, error, progress, failureCount, submittedOpenProfile, submit } = useJobSubmission()
 
 const files = ref<File[]>([])
 const selectedProfileIds = ref<string[]>([])
 const openProfile = ref<ProfileConfig | null>(null)
 const namingPattern = ref('')
-const saveAsName = ref('')
-const saveError = ref<string | null>(null)
-const saved = ref(false)
 
 const selectedProfiles = computed(() =>
   profiles.value.filter((profile) => selectedProfileIds.value.includes(profile.id)),
 )
+
+// --- New / Edit / Save-Open-Profile-as Profile dialog ---------------------
+// The single place Profiles are created or edited across the app: a generic
+// "New Profile" button below Submit Job, the per-card edit (pencil) in
+// ProfileSelector, and "Save Open Profile as" (prefilled) all open this
+// same modal.
+
+const dialogOpen = ref(false)
+const dialogEditingId = ref<string | null>(null)
+const dialogInitialValue = ref<ProfileInput | null>(null)
+const dialogError = ref<string | null>(null)
+
+function openCreateDialog() {
+  dialogEditingId.value = null
+  dialogInitialValue.value = null
+  dialogError.value = null
+  dialogOpen.value = true
+}
+
+function openEditDialog(profile: Profile) {
+  dialogEditingId.value = profile.id
+  dialogInitialValue.value = profile
+  dialogError.value = null
+  dialogOpen.value = true
+}
+
+function openSaveOpenProfileDialog() {
+  if (!submittedOpenProfile.value) return
+  dialogEditingId.value = null
+  dialogInitialValue.value = { name: '', ...submittedOpenProfile.value }
+  dialogError.value = null
+  dialogOpen.value = true
+}
+
+function closeDialog() {
+  dialogOpen.value = false
+  dialogEditingId.value = null
+  dialogInitialValue.value = null
+  dialogError.value = null
+}
+
+function onDialogSubmit(input: ProfileInput) {
+  if (dialogEditingId.value) {
+    const result = updateProfile(dialogEditingId.value, input)
+    if (!result.ok) {
+      dialogError.value = result.error
+      return
+    }
+  } else {
+    const result = createProfile(input)
+    if (!result.ok) {
+      dialogError.value = result.error
+      return
+    }
+    // Select the just-created Profile so it's part of this Job right away.
+    selectedProfileIds.value = [...selectedProfileIds.value, result.profile.id]
+  }
+  closeDialog()
+}
 
 const isBusy = computed(() => uiStatus.value === 'submitting' || uiStatus.value === 'processing')
 
@@ -41,32 +98,12 @@ function onFilesClear() {
 }
 
 async function onSubmit() {
-  saved.value = false
   await submit({
     files: files.value,
     profiles: selectedProfiles.value,
     openProfile: openProfile.value ? { ...openProfile.value } : null,
     namingPattern: namingPattern.value,
   })
-}
-
-function saveOpenProfile() {
-  saveError.value = null
-  if (saveAsName.value.trim().length === 0) {
-    saveError.value = 'Enter a name to save this Profile.'
-    return
-  }
-  if (!submittedOpenProfile.value) {
-    saveError.value = 'No Open Profile was submitted with this Job.'
-    return
-  }
-  const result = createProfile({ name: saveAsName.value, ...submittedOpenProfile.value })
-  if (!result.ok) {
-    saveError.value = result.error
-    return
-  }
-  saveAsName.value = ''
-  saved.value = true
 }
 </script>
 
@@ -100,6 +137,7 @@ function saveOpenProfile() {
           v-model:selected-profile-ids="selectedProfileIds"
           v-model:open-profile="openProfile"
           :disabled="isBusy"
+          @edit="openEditDialog"
         />
       </div>
 
@@ -123,6 +161,16 @@ function saveOpenProfile() {
     />
   </form>
 
+  <Button
+    type="button"
+    label="New Profile"
+    icon="pi pi-plus"
+    severity="secondary"
+    class="new-profile-button"
+    :disabled="isBusy"
+    @click="openCreateDialog"
+  />
+
   <ProgressBar
     v-if="uiStatus === 'processing' && progress"
     class="job-progress"
@@ -140,16 +188,31 @@ function saveOpenProfile() {
       — see _failures.txt in the download for details.
     </Message>
 
-    <div v-if="submittedOpenProfile" class="field">
-      <label for="save-open-profile">Save this Open Profile as</label>
-      <div class="save-row">
-        <InputText id="save-open-profile" v-model="saveAsName" placeholder="Profile name" />
-        <Button type="button" label="Save as Profile" @click="saveOpenProfile" />
-      </div>
-      <Message v-if="saveError" severity="error" :closable="false">{{ saveError }}</Message>
-      <Message v-if="saved" severity="success" :closable="false">Saved.</Message>
-    </div>
+    <Button
+      v-if="submittedOpenProfile"
+      type="button"
+      label="Save Open Profile as…"
+      icon="pi pi-save"
+      severity="secondary"
+      @click="openSaveOpenProfileDialog"
+    />
   </div>
+
+  <Dialog
+    v-model:visible="dialogOpen"
+    modal
+    :header="dialogEditingId ? 'Edit Profile' : 'New Profile'"
+    :style="{ width: '30rem' }"
+  >
+    <ProfileForm
+      :initial-value="dialogInitialValue"
+      :error="dialogError"
+      :submit-label="dialogEditingId ? 'Save' : 'Create Profile'"
+      :show-cancel="true"
+      @submit="onDialogSubmit"
+      @cancel="closeDialog"
+    />
+  </Dialog>
 </template>
 
 <style scoped>
@@ -160,10 +223,8 @@ function saveOpenProfile() {
   min-width: 0;
 }
 
-.save-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+.new-profile-button {
+  margin-top: 0.75rem;
 }
 
 .job-progress,

@@ -23,8 +23,8 @@ const emit = defineEmits<{ submit: [ProfileInput]; cancel: [] }>()
 
 const uid = useId()
 
-// Read once: every caller remounts this form for a fresh edit/create (via a
-// keyed instance in ProfilesView, or the Dialog's own mount/unmount).
+// Read once: the Dialog in JobSubmissionView mounts/unmounts this form fresh
+// for every create/edit, so re-reading initialValue on change isn't needed.
 const name = ref(props.initialValue?.name ?? '')
 const config = ref<ProfileConfig>(
   props.initialValue ? profileConfigFrom(props.initialValue) : emptyProfileConfig(),

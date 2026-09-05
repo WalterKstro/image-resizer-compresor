@@ -1,8 +1,9 @@
 import { ref } from 'vue'
 import {
-  FIT_MODES,
+  isFitMode,
   isReservedProfileName,
-  isValidPadColor,
+  normalizeProfileConfig,
+  validateProfileConfig,
   type FitMode,
   type Profile,
   type ProfileInput,
@@ -12,8 +13,6 @@ const STORAGE_KEY = 'image-resizer:profiles'
 
 type MutationResult = { ok: true } | { ok: false; error: string }
 type CreateResult = { ok: true; profile: Profile } | { ok: false; error: string }
-
-const FIT_MODE_VALUES = new Set<string>(FIT_MODES.map((mode) => mode.value))
 
 // One-time migration of Profiles saved before ADR-0007: `maxWidth`/`maxHeight`
 // become `width`/`height`, and a `fit` of `contain` is added. Defensive —
@@ -31,7 +30,7 @@ function migrateProfile(raw: Record<string, unknown>): Record<string, unknown> {
   delete migrated.maxWidth
   delete migrated.maxHeight
 
-  if (typeof migrated.fit !== 'string' || !FIT_MODE_VALUES.has(migrated.fit)) {
+  if (!isFitMode(migrated.fit)) {
     migrated.fit = 'contain' satisfies FitMode
   }
 
@@ -75,8 +74,8 @@ function reservedNameError(name: string): string {
 }
 
 // Module-level singleton: every caller must share one reactive list, so a
-// Profile created in one component (e.g. ProfilesView) is immediately
-// visible in another (e.g. JobSubmissionView) without a page reload.
+// Profile created via the dialog in JobSubmissionView is immediately
+// visible in ProfileSelector's card list without a page reload.
 const profiles = ref<Profile[]>(loadProfiles())
 
 // Test-only: re-syncs the singleton from localStorage. Without this, a test
@@ -91,6 +90,8 @@ export function useProfiles() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles.value))
   }
 
+  // Name rules are frontend-only (the server names the Open Profile's folder,
+  // not the user); the rest of the config is validated by the shared schema.
   function validate(input: ProfileInput): string | null {
     if (input.name.trim().length === 0) {
       return 'Profile name is required.'
@@ -98,24 +99,7 @@ export function useProfiles() {
     if (isReservedProfileName(input.name)) {
       return reservedNameError(input.name)
     }
-    if (!Number.isInteger(input.width) || input.width <= 0 || !Number.isInteger(input.height) || input.height <= 0) {
-      return 'Width and height must be positive whole numbers.'
-    }
-    if (!FIT_MODE_VALUES.has(input.fit)) {
-      return 'Choose a valid Fit Mode.'
-    }
-    if (input.fit === 'pad' && input.padColor !== undefined && !isValidPadColor(input.padColor)) {
-      return 'Pad Colour must be a hex colour (e.g. #ffffff) or "transparent".'
-    }
-    return null
-  }
-
-  // padColor is only meaningful for Pad — drop it otherwise so stored
-  // Profiles and Job payloads don't carry a stale colour.
-  function normalize(input: ProfileInput): ProfileInput {
-    if (input.fit === 'pad') return input
-    const { padColor: _dropped, ...rest } = input
-    return rest
+    return validateProfileConfig(input)
   }
 
   function createProfile(input: ProfileInput): CreateResult {
@@ -123,7 +107,7 @@ export function useProfiles() {
     if (validationError) {
       return { ok: false, error: validationError }
     }
-    const profile: Profile = { ...normalize(input), id: crypto.randomUUID() }
+    const profile: Profile = { ...normalizeProfileConfig(input), id: crypto.randomUUID() }
     profiles.value.push(profile)
     persist()
     return { ok: true, profile }
@@ -138,7 +122,7 @@ export function useProfiles() {
     if (index === -1) {
       return { ok: false, error: 'Profile not found' }
     }
-    profiles.value[index] = { ...normalize(input), id }
+    profiles.value[index] = { ...normalizeProfileConfig(input), id }
     persist()
     return { ok: true }
   }
@@ -148,5 +132,11 @@ export function useProfiles() {
     persist()
   }
 
-  return { profiles, createProfile, updateProfile, deleteProfile }
+  function deleteProfiles(ids: string[]): void {
+    const idSet = new Set(ids)
+    profiles.value = profiles.value.filter((profile) => !idSet.has(profile.id))
+    persist()
+  }
+
+  return { profiles, createProfile, updateProfile, deleteProfile, deleteProfiles }
 }

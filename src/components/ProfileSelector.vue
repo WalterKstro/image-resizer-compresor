@@ -1,14 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useConfirm } from 'primevue/useconfirm'
 import ProfileFields from './ProfileFields.vue'
-import ProfileForm from './ProfileForm.vue'
 import { useProfiles } from '../composables/useProfiles'
-import {
-  emptyProfileConfig,
-  type Profile,
-  type ProfileConfig,
-  type ProfileInput,
-} from '../types/profile'
+import { emptyProfileConfig, type Profile, type ProfileConfig } from '../types/profile'
 import { profileBadges } from '../utils/profileBadges'
 
 const selectedProfileIds = defineModel<string[]>('selectedProfileIds', { default: () => [] })
@@ -16,7 +11,10 @@ const openProfile = defineModel<ProfileConfig | null>('openProfile', { default: 
 
 const props = defineProps<{ disabled?: boolean }>()
 
-const { profiles, createProfile, updateProfile } = useProfiles()
+const emit = defineEmits<{ edit: [Profile] }>()
+
+const { profiles, deleteProfiles } = useProfiles()
+const confirm = useConfirm()
 
 // Show the name filter only once the list is long enough to need it.
 const FILTER_THRESHOLD = 8
@@ -63,51 +61,29 @@ function toggleOpenProfile() {
   openProfileEnabled.value = !openProfileEnabled.value
 }
 
-// --- New / Edit Profile dialog ------------------------------------------
+// --- Delete selection ----------------------------------------------------
+// A Profile is created/edited through the modal below Submit Job (see
+// JobSubmissionView) — this component only selects Profiles for a Job and
+// offers a second, distinct selection to delete one or more of them.
 
-const dialogOpen = ref(false)
-const dialogEditingId = ref<string | null>(null)
-const dialogError = ref<string | null>(null)
+const deleteSelectedIds = ref<string[]>([])
+const hasDeleteSelection = computed(() => deleteSelectedIds.value.length > 0)
 
-const dialogEditingProfile = computed<Profile | null>(
-  () => profiles.value.find((profile) => profile.id === dialogEditingId.value) ?? null,
-)
-
-function openNewDialog() {
-  dialogEditingId.value = null
-  dialogError.value = null
-  dialogOpen.value = true
-}
-
-function openEditDialog(profile: Profile) {
-  dialogEditingId.value = profile.id
-  dialogError.value = null
-  dialogOpen.value = true
-}
-
-function closeDialog() {
-  dialogOpen.value = false
-  dialogEditingId.value = null
-  dialogError.value = null
-}
-
-function onDialogSubmit(input: ProfileInput) {
-  if (dialogEditingId.value) {
-    const result = updateProfile(dialogEditingId.value, input)
-    if (!result.ok) {
-      dialogError.value = result.error
-      return
-    }
-  } else {
-    const result = createProfile(input)
-    if (!result.ok) {
-      dialogError.value = result.error
-      return
-    }
-    // Select the just-created Profile so it's part of this Job right away.
-    selectedProfileIds.value = [...selectedProfileIds.value, result.profile.id]
-  }
-  closeDialog()
+function confirmDelete() {
+  const ids = deleteSelectedIds.value
+  confirm.require({
+    header: 'Delete Profiles',
+    message: `Delete ${ids.length} selected Profile${ids.length === 1 ? '' : 's'}? This cannot be undone.`,
+    icon: 'pi pi-exclamation-triangle',
+    acceptLabel: 'Delete',
+    rejectLabel: 'Cancel',
+    acceptProps: { severity: 'danger' },
+    accept: () => {
+      deleteProfiles(ids)
+      selectedProfileIds.value = selectedProfileIds.value.filter((id) => !ids.includes(id))
+      deleteSelectedIds.value = []
+    },
+  })
 }
 </script>
 
@@ -123,13 +99,7 @@ function onDialogSubmit(input: ProfileInput) {
     </div>
 
     <div v-if="!hasProfiles" class="selector-empty">
-      <p>No saved Profiles yet.</p>
-      <Button
-        label="Create your first Profile"
-        icon="pi pi-plus"
-        :disabled="props.disabled"
-        @click="openNewDialog"
-      />
+      <p>No saved Profiles yet — use New Profile below to create one.</p>
     </div>
 
     <div class="profile-card-list">
@@ -162,6 +132,17 @@ function onDialogSubmit(input: ProfileInput) {
             <span class="badge badge-fit">{{ badges.fit }}</span>
           </span>
         </span>
+        <span class="delete-checkbox-wrap">
+          <Checkbox
+            v-model="deleteSelectedIds"
+            :value="profile.id"
+            :invalid="true"
+            :input-id="`profile-del-${profile.id}`"
+            :aria-label="`Mark ${profile.name} for deletion`"
+            :disabled="props.disabled"
+            @click.stop
+          />
+        </span>
         <Button
           icon="pi pi-pencil"
           severity="secondary"
@@ -169,7 +150,7 @@ function onDialogSubmit(input: ProfileInput) {
           rounded
           :aria-label="`Edit ${profile.name}`"
           :disabled="props.disabled"
-          @click.stop="openEditDialog(profile)"
+          @click.stop="emit('edit', profile)"
         />
       </div>
 
@@ -198,32 +179,16 @@ function onDialogSubmit(input: ProfileInput) {
       <ProfileFields v-model="openConfig" :disabled="props.disabled" />
     </div>
 
-    <div v-if="hasProfiles" class="selector-actions">
+    <div v-if="hasDeleteSelection" class="selector-actions">
       <Button
-        label="New Profile"
-        icon="pi pi-plus"
-        severity="secondary"
+        :label="`Delete (${deleteSelectedIds.length})`"
+        icon="pi pi-trash"
+        severity="danger"
         size="small"
         :disabled="props.disabled"
-        @click="openNewDialog"
+        @click="confirmDelete"
       />
     </div>
-
-    <Dialog
-      v-model:visible="dialogOpen"
-      modal
-      :header="dialogEditingId ? 'Edit Profile' : 'New Profile'"
-      :style="{ width: '30rem' }"
-    >
-      <ProfileForm
-        :initial-value="dialogEditingProfile"
-        :error="dialogError"
-        :submit-label="dialogEditingId ? 'Save' : 'Create Profile'"
-        :show-cancel="true"
-        @submit="onDialogSubmit"
-        @cancel="closeDialog"
-      />
-    </Dialog>
   </div>
 </template>
 
@@ -309,5 +274,13 @@ function onDialogSubmit(input: ProfileInput) {
 
 .selector-actions {
   display: flex;
+}
+
+.delete-checkbox-wrap {
+  display: flex;
+  align-items: center;
+  margin-left: 0.25rem;
+  padding-left: 0.5rem;
+  border-left: 1px solid var(--p-content-border-color);
 }
 </style>

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import ProfilesView from './components/ProfilesView.vue'
 import JobSubmissionView from './components/JobSubmissionView.vue'
 import { useDarkMode } from './composables/useDarkMode'
 
@@ -7,6 +6,8 @@ const { isDark, toggle } = useDarkMode()
 </script>
 
 <template>
+  <ConfirmDialog />
+
   <Button
     class="theme-toggle"
     :icon="isDark ? 'pi pi-sun' : 'pi pi-moon'"
@@ -19,9 +20,5 @@ const { isDark, toggle } = useDarkMode()
 
   <Panel header="New Job">
     <JobSubmissionView />
-  </Panel>
-
-  <Panel header="Profiles" toggleable :collapsed="true">
-    <ProfilesView />
   </Panel>
 </template>

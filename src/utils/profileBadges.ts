@@ -1,6 +1,5 @@
-import { FIT_MODES, type FitMode, type ProfileConfig } from '../types/profile'
-
-const FIT_LABEL = new Map<FitMode, string>(FIT_MODES.map((mode) => [mode.value, mode.label]))
+import type { ProfileConfig } from '../types/profile'
+import { fitModeLabel } from './fitModeCopy'
 
 export interface ProfileBadges {
   // Contain has no exact output size (see CONTEXT.md) — mark the box as an
@@ -17,6 +16,6 @@ export function profileBadges(config: ProfileConfig): ProfileBadges {
     dimensions: config.fit === 'contain' ? `≤${box}` : box,
     format: config.format.toUpperCase(),
     quality: `q${config.compressionLevel}`,
-    fit: FIT_LABEL.get(config.fit) ?? config.fit,
+    fit: fitModeLabel(config.fit),
   }
 }

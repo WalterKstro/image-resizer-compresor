@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
-import {
-  FIT_MODES,
-  PROFILE_FORMATS,
-  type ProfileConfig,
-} from '../types/profile'
+import { PROFILE_FORMATS, type ProfileConfig } from '../types/profile'
+import { FIT_MODE_OPTIONS } from '../utils/fitModeCopy'
 
 const model = defineModel<ProfileConfig>({ required: true })
 
@@ -17,7 +14,7 @@ const FORMAT_OPTIONS = PROFILE_FORMATS.map((format) => ({
   value: format,
 }))
 
-const FIT_OPTIONS = FIT_MODES.map((mode) => ({ label: mode.label, value: mode.value }))
+const FIT_OPTIONS = FIT_MODE_OPTIONS.map((mode) => ({ label: mode.label, value: mode.value }))
 
 // Per-field proxies so each control gets a plain `v-model` while every write
 // still goes through a single `update:modelValue` emit (no prop mutation).
@@ -37,7 +34,7 @@ const padColor = field('padColor')
 const format = field('format')
 const compressionLevel = field('compressionLevel')
 
-const fitHint = computed(() => FIT_MODES.find((mode) => mode.value === fit.value)?.hint)
+const fitHint = computed(() => FIT_MODE_OPTIONS.find((mode) => mode.value === fit.value)?.hint)
 </script>
 
 <template>

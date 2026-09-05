@@ -1,32 +1,20 @@
 import sharp from 'sharp'
+import type { ProfileConfig, ProfileFormat } from './profileSchema.js'
 
 export async function resizeImage(input: Buffer, width: number, height: number): Promise<Buffer> {
   return sharp(input).resize(width, height).toBuffer()
 }
 
-// Per-Profile Fit Mode. See CONTEXT.md's "Fit Mode" glossary entry and
-// ADR-0007. Note the vocabulary collision with sharp: our Contain is sharp's
-// `fit: 'inside'`, our Pad is sharp's `fit: 'contain'`.
-export type FitMode = 'contain' | 'cover' | 'pad' | 'stretch'
+// Fit Mode and the rest of the Profile config shape live in profileSchema.ts,
+// shared with the frontend. This module owns only the mapping onto sharp — note
+// the vocabulary collision: our Contain is sharp's `fit: 'inside'`, our Pad is
+// sharp's `fit: 'contain'`.
 
-export const FIT_MODES: readonly FitMode[] = ['contain', 'cover', 'pad', 'stretch']
-
-export interface ProcessingProfile {
-  width: number
-  height: number
-  format: keyof sharp.FormatEnum
-  compressionLevel: number
-  fit?: FitMode
-  // Only meaningful when fit is 'pad'. A hex colour (#rgb / #rrggbb) or the
-  // literal 'transparent'. Defaults to '#ffffff'.
-  padColor?: string
-}
-
-function formatSupportsAlpha(format: keyof sharp.FormatEnum): boolean {
+function formatSupportsAlpha(format: ProfileFormat): boolean {
   return format !== 'jpeg'
 }
 
-function resolveBackground(profile: ProcessingProfile): sharp.Color {
+function resolveBackground(profile: ProfileConfig): sharp.Color {
   const value = profile.padColor ?? '#ffffff'
   if (value.toLowerCase() === 'transparent') {
     // A transparent pad only makes sense where the output can carry alpha;
@@ -45,7 +33,7 @@ function resolveBackground(profile: ProcessingProfile): sharp.Color {
 // - Pad: scaled to fit within the box, preserving aspect ratio, then padded
 //   with the Pad Colour. Output is exactly width x height. Upscales when needed.
 // - Stretch: scaled to exactly width x height, ignoring aspect ratio.
-function resizeOptions(profile: ProcessingProfile): sharp.ResizeOptions {
+function resizeOptions(profile: ProfileConfig): sharp.ResizeOptions {
   const base = { width: profile.width, height: profile.height }
   switch (profile.fit ?? 'contain') {
     case 'cover':
@@ -63,7 +51,7 @@ function resizeOptions(profile: ProcessingProfile): sharp.ResizeOptions {
 // compressionLevel is a single 0-100 dial: passed straight through as
 // `quality` for lossy formats (JPEG/WebP/AVIF), and scaled to PNG's 0-9 zlib
 // `compressionLevel` (effort, not visual quality — PNG is always lossless).
-export async function processImageForProfile(input: Buffer, profile: ProcessingProfile): Promise<Buffer> {
+export async function processImageForProfile(input: Buffer, profile: ProfileConfig): Promise<Buffer> {
   const pipeline = sharp(input).autoOrient().resize(resizeOptions(profile))
 
   if (profile.format === 'png') {
