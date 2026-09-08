@@ -14,7 +14,7 @@ export async function startTestServer(app: Express): Promise<{ baseUrl: string; 
 }
 
 export interface JobFormOverrides {
-  namingPattern?: string
+  filenamePrefix?: string
   profiles?: unknown
   images?: { blob: Blob; filename: string }[]
 }
@@ -28,7 +28,7 @@ export function buildJobForm(overrides: JobFormOverrides = {}): FormData {
         [{ name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
     ),
   )
-  form.append('namingPattern', overrides.namingPattern ?? 'banner_event_[sequential]')
+  form.append('filenamePrefix', overrides.filenamePrefix ?? 'banner_event_')
   const images = overrides.images ?? [{ blob: new Blob([new Uint8Array([0])]), filename: 'photo.jpg' }]
   for (const image of images) {
     form.append('images', image.blob, image.filename)

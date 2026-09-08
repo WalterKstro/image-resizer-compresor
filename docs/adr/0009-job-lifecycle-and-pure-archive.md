@@ -17,7 +17,7 @@ We split it two ways:
   rides on the Job record from `startJob`. Absorbs `jobStore.ts` and
   `jobCleanup.ts`, both deleted.
 - **`jobArchive.ts`** is the pure core: `buildJobArchive(images, profiles,
-  namingPattern, onProgress?) → { zip, failures }`. No store, no HTTP, no
+  filenamePrefix, onProgress?) → { zip, failures }`. No store, no HTTP, no
   timers. Owns `NamedProfile`, `isOpenProfileEntry`, and the Open-Profile →
   `custom` folder rule.
 - **`jobProcessor.ts`** shrinks to glue: call `buildJobArchive`, thread its

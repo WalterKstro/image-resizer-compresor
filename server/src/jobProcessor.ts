@@ -9,12 +9,12 @@ export async function runJob(
   job: Job,
   images: JobImage[],
   profiles: NamedProfile[],
-  namingPattern: string,
+  filenamePrefix: string,
 ): Promise<void> {
   beginProcessing(job.id)
 
   try {
-    const { zip, failures } = await buildJobArchive(images, profiles, namingPattern, (done) =>
+    const { zip, failures } = await buildJobArchive(images, profiles, filenamePrefix, (done) =>
       reportProgress(job.id, done),
     )
     completeJob(job.id, zip, failures.length)

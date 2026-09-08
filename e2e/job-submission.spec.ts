@@ -2,7 +2,7 @@ import { statSync } from 'node:fs'
 import { test, expect } from '@playwright/test'
 
 // Golden-path UI wiring only — domain-logic edge cases (resize behavior,
-// format handling, partial failures, naming-pattern rendering, etc.) are
+// format handling, partial failures, filename-prefix rendering, etc.) are
 // covered at the Job HTTP API seam in the backend's own integration tests
 // (server/src/*.test.ts), not re-asserted here.
 
@@ -16,8 +16,8 @@ test('creates a Profile inline, selects it, submits, and downloads the result', 
   await page.evaluate(() => localStorage.clear())
   await page.reload()
 
-  // Create a saved Profile without leaving the Job form (ticket 11).
-  await page.getByRole('button', { name: 'Create your first Profile' }).click()
+  // Create a saved Profile without leaving the Job form (ticket 11 / 12).
+  await page.getByRole('button', { name: 'New Profile' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.locator('input[name="name"]').fill('e2e-thumbnail')
   await dialog.getByRole('button', { name: 'Create Profile' }).click()
@@ -25,7 +25,7 @@ test('creates a Profile inline, selects it, submits, and downloads the result', 
   // The new Profile shows as a selectable card, already selected for this Job.
   const card = page.getByTestId('profile-option').filter({ hasText: 'e2e-thumbnail' })
   await expect(card).toBeVisible()
-  await expect(card.locator('input[type="checkbox"]')).toBeChecked()
+  await expect(card.getByRole('checkbox', { name: 'e2e-thumbnail', exact: true })).toBeChecked()
 
   // Upload a small batch of images.
   await page.getByTestId('job-file-input').setInputFiles([
@@ -33,7 +33,8 @@ test('creates a Profile inline, selects it, submits, and downloads the result', 
     { name: 'photo-2.png', mimeType: 'image/png', buffer: PNG_1PX },
   ])
 
-  await page.locator('input[name="namingPattern"]').fill('golden_path_[sequential]')
+  await page.locator('input[name="filenamePrefix"]').fill('golden_path_')
+  await expect(page.getByTestId('filename-preview')).toHaveText('→ golden_path_1.jpg')
 
   const downloadPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Submit Job' }).click()

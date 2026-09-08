@@ -1,6 +1,6 @@
 import express, { type Express, type ErrorRequestHandler } from 'express'
 import multer from 'multer'
-import { isValidNamingPattern } from './namingPattern.js'
+import { isValidFilenamePrefix } from './filenamePrefix.js'
 import { startJob, getJob } from './job.js'
 import { runJob } from './jobProcessor.js'
 import type { NamedProfile } from './jobArchive.js'
@@ -26,10 +26,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
   })
 
   app.post('/api/jobs', upload.array('images'), (req, res) => {
-    const namingPattern = req.body.namingPattern
+    const filenamePrefix = req.body.filenamePrefix
 
-    if (!isValidNamingPattern(namingPattern)) {
-      res.status(400).json({ error: 'namingPattern must include the [sequential] token' })
+    if (!isValidFilenamePrefix(filenamePrefix)) {
+      res.status(400).json({ error: 'filenamePrefix is required' })
       return
     }
 
@@ -68,7 +68,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
     res.status(202).json({ jobId: job.id })
 
-    void runJob(job, images, profiles, namingPattern)
+    void runJob(job, images, profiles, filenamePrefix)
   })
 
   app.get('/api/jobs/:jobId', (req, res) => {

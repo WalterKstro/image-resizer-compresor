@@ -23,7 +23,7 @@ describe('Partial failure handling', () => {
       baseUrl,
       buildJobForm({
         profiles: [{ name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
-        namingPattern: 'photo_[sequential]',
+        filenamePrefix: 'photo_',
         images: [
           { blob: new Blob([goodImage]), filename: 'good.png' },
           { blob: new Blob([corruptImage]), filename: 'broken.png' },
@@ -49,7 +49,7 @@ describe('Partial failure handling', () => {
       baseUrl,
       buildJobForm({
         profiles: [{ name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
-        namingPattern: 'photo_[sequential]',
+        filenamePrefix: 'photo_',
         images: [
           { blob: new Blob([goodImage]), filename: 'good.png' },
           { blob: new Blob([corruptImage]), filename: 'broken.png' },

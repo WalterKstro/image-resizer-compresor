@@ -24,7 +24,7 @@ async function outputMetadata(
     baseUrl,
     buildJobForm({
       profiles,
-      namingPattern: 'out_[sequential]',
+      filenamePrefix: 'out_',
       images: [{ blob: new Blob([image]), filename: 'src.png' }],
     }),
   )

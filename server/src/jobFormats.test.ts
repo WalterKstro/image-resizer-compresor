@@ -28,7 +28,7 @@ describe('Input format acceptance', () => {
       baseUrl,
       buildJobForm({
         profiles: [{ name: 'out', width: 100, height: 100, format: 'jpeg', compressionLevel: 80 }],
-        namingPattern: `${inputFormat}_[sequential]`,
+        filenamePrefix: `${inputFormat}_`,
         images: [{ blob: new Blob([input]), filename: `photo.${inputFormat}` }],
       }),
     )
@@ -58,7 +58,7 @@ async function submitSingleOutput(outputFormat: 'png' | 'webp' | 'avif') {
     baseUrl,
     buildJobForm({
       profiles: [{ name: 'out', width: 100, height: 100, format: outputFormat, compressionLevel: 80 }],
-      namingPattern: 'photo_[sequential]',
+      filenamePrefix: 'photo_',
       images: [{ blob: new Blob([input]), filename: 'photo.jpg' }],
     }),
   )
@@ -100,7 +100,7 @@ describe('EXIF orientation and metadata', () => {
       baseUrl,
       buildJobForm({
         profiles: [{ name: 'out', width: 400, height: 400, format: 'jpeg', compressionLevel: 80 }],
-        namingPattern: 'rotated_[sequential]',
+        filenamePrefix: 'rotated_',
         images: [{ blob: new Blob([input]), filename: 'rotated.jpg' }],
       }),
     )
@@ -133,7 +133,7 @@ describe('Animated input flattening', () => {
       baseUrl,
       buildJobForm({
         profiles: [{ name: 'out', width: 100, height: 100, format: 'jpeg', compressionLevel: 80 }],
-        namingPattern: 'anim_[sequential]',
+        filenamePrefix: 'anim_',
         images: [{ blob: new Blob([animatedGif]), filename: 'anim.gif' }],
       }),
     )

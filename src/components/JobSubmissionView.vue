@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { renderFilename } from '@shared/filenamePrefix'
 import ProfileSelector from './ProfileSelector.vue'
 import ProfileForm from './ProfileForm.vue'
 import { useProfiles } from '../composables/useProfiles'
@@ -11,11 +12,22 @@ const { uiStatus, error, progress, failureCount, submit } = useJobSubmission()
 
 const files = ref<File[]>([])
 const selectedProfileIds = ref<string[]>([])
-const namingPattern = ref('')
+const filenamePrefix = ref('')
 
 const selectedProfiles = computed(() =>
   profiles.value.filter((profile) => selectedProfileIds.value.includes(profile.id)),
 )
+
+// Live preview of the first output filename. The sequential number is appended
+// automatically (see ADR-0005); padding follows the uploaded file count, the
+// extension follows the first selected Profile's format (jpg until one is
+// picked).
+const filenamePreview = computed(() => {
+  if (filenamePrefix.value.trim() === '') return ''
+  const batchSize = files.value.length || 1
+  const format = selectedProfiles.value[0]?.format ?? 'jpeg'
+  return renderFilename(filenamePrefix.value, 1, batchSize, format)
+})
 
 // --- New / Edit Profile dialog ---------------------------------------------
 // The single place Profiles are created or edited across the app: a generic
@@ -91,7 +103,7 @@ async function onSubmit() {
   await submit({
     files: files.value,
     profiles: selectedProfiles.value,
-    namingPattern: namingPattern.value,
+    filenamePrefix: filenamePrefix.value,
   })
 }
 </script>
@@ -130,13 +142,20 @@ async function onSubmit() {
       </div>
 
       <div class="field">
-        <label for="job-naming-pattern">Naming pattern</label>
+        <label for="job-filename-prefix">Filename prefix</label>
         <InputText
-          id="job-naming-pattern"
-          name="namingPattern"
-          v-model="namingPattern"
-          placeholder="banner_event_[sequential]"
+          id="job-filename-prefix"
+          name="filenamePrefix"
+          v-model="filenamePrefix"
+          placeholder="banner_event_"
+          aria-describedby="job-filename-prefix-help"
         />
+        <small id="job-filename-prefix-help" class="field-help">
+          A sequential number is appended automatically.
+          <span v-if="filenamePreview" class="filename-preview" data-testid="filename-preview">
+            → {{ filenamePreview }}
+          </span>
+        </small>
       </div>
     </fieldset>
 
@@ -204,6 +223,15 @@ async function onSubmit() {
 
 .new-profile-button {
   margin-top: 0.75rem;
+}
+
+.field-help {
+  color: var(--p-text-muted-color, var(--p-text-color));
+}
+
+.filename-preview {
+  font-family: var(--p-font-family-mono, monospace);
+  white-space: nowrap;
 }
 
 .job-progress,

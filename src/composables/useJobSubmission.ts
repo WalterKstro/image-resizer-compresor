@@ -1,5 +1,5 @@
 import { onUnmounted, ref } from 'vue'
-import { SEQUENTIAL_TOKEN, isValidNamingPattern } from '@shared/namingPattern'
+import { isValidFilenamePrefix } from '@shared/filenamePrefix'
 import { normalizeProfileConfig, profileConfigFrom } from '../types/profile'
 import type { Profile, ProfileConfig } from '../types/profile'
 
@@ -10,7 +10,7 @@ export type JobUiStatus = 'idle' | 'submitting' | 'processing' | 'completed' | '
 export interface SubmitParams {
   files: File[]
   profiles: Profile[]
-  namingPattern: string
+  filenamePrefix: string
 }
 
 interface JobStatusResponse {
@@ -88,8 +88,8 @@ export function useJobSubmission() {
   async function submit(params: SubmitParams): Promise<void> {
     reset()
 
-    if (!isValidNamingPattern(params.namingPattern)) {
-      error.value = `Naming pattern must include the ${SEQUENTIAL_TOKEN} token.`
+    if (!isValidFilenamePrefix(params.filenamePrefix)) {
+      error.value = 'Filename prefix is required.'
       return
     }
     if (params.profiles.length === 0) {
@@ -110,7 +110,7 @@ export function useJobSubmission() {
 
     const formData = new FormData()
     formData.append('profiles', JSON.stringify(payloadProfiles))
-    formData.append('namingPattern', params.namingPattern)
+    formData.append('filenamePrefix', params.filenamePrefix)
     for (const file of params.files) {
       formData.append('images', file)
     }

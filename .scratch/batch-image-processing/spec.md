@@ -8,7 +8,7 @@ The user regularly needs to resize, compress, and convert batches of images — 
 
 ## Solution
 
-A personal, self-hosted web app where the user uploads a batch of images and runs them through one or more saved **Profiles** (named presets of target width/height, a Fit Mode, compression level, and output format) and/or a one-off **Open Profile** configured on the spot. The server processes every image against every selected Profile according to that Profile's Fit Mode — **Contain** (fit inside the box, preserve aspect, never crop/pad/upscale; the default), **Cover** (fill and center-crop to exact dimensions), **Pad** (fit and pad with a background colour to exact dimensions), or **Stretch** (distort to exact dimensions) — and returns a single ZIP containing the results organized by Profile, with filenames generated from a required per-Job naming pattern.
+A personal, self-hosted web app where the user uploads a batch of images and runs them through one or more saved **Profiles** (named presets of target width/height, a Fit Mode, compression level, and output format) and/or a one-off **Open Profile** configured on the spot. The server processes every image against every selected Profile according to that Profile's Fit Mode — **Contain** (fit inside the box, preserve aspect, never crop/pad/upscale; the default), **Cover** (fill and center-crop to exact dimensions), **Pad** (fit and pad with a background colour to exact dimensions), or **Stretch** (distort to exact dimensions) — and returns a single ZIP containing the results organized by Profile, with filenames generated from a required per-Job Filename Prefix plus an automatically appended sequential number.
 
 ## User Stories
 
@@ -30,8 +30,9 @@ A personal, self-hosted web app where the user uploads a batch of images and run
 
 9. As a user, I want to upload multiple images in one batch, so that I can process many files at once instead of one at a time.
 10. As a user, I want to select one or more saved Profiles to run against my uploaded batch, so that I get multiple derivative sets (e.g. thumbnail + web + archive) from a single upload.
-11. As a user, I want to be required to enter a naming pattern containing a `[sequential]` token before submitting a Job, so that my output filenames follow a predictable, controlled convention.
-12. As a user, I want a clear validation error if my naming pattern doesn't include the `[sequential]` token, so that I don't submit a Job that can't generate valid filenames.
+11. As a user, I want to be required to enter a non-empty filename prefix before submitting a Job, so that my output filenames follow a predictable, controlled convention.
+12. As a user, I want a clear validation error if my filename prefix is empty, so that I don't submit a Job that can't generate valid filenames.
+12a. As a user, I want the sequential number appended automatically after my prefix (no placeholder token to type), so that entering `banner_event_` is enough.
 13. As a user, I want a clear validation error if I submit a Job with no Profiles and no Open Profile selected, so that I don't submit a Job with nothing to do.
 14. As a user, I want a clear rejection if my batch exceeds the configured file-count or per-file size limits, so that I understand why a huge accidental drop didn't run rather than it silently hanging.
 
@@ -58,7 +59,7 @@ A personal, self-hosted web app where the user uploads a batch of images and run
 27. As a user, I want a report of which image/Profile combinations failed and why, so that I can identify and fix problem files myself.
 28. As a user, I want my finished Job's results delivered as a single ZIP file, so that I don't have to download dozens of files individually.
 29. As a user, I want the ZIP organized into one subfolder per Profile (and one for the Open Profile), so that I can tell which output belongs to which preset at a glance.
-30. As a user, I want output filenames generated from my naming pattern with a sequential number substituted in (e.g. `banner_event_1.jpg`, `banner_event_2.jpg`), so that my files follow a convention I control.
+30. As a user, I want output filenames generated from my filename prefix with a sequential number appended (e.g. `banner_event_1.jpg`, `banner_event_2.jpg`), so that my files follow a convention I control.
 31. As a user, I want the sequential number zero-padded appropriately for the batch size, so that my files still sort correctly in a file browser once I pass 9, 99, etc. items.
 32. As a user, I want the sequential numbering to start fresh at 1 for every Job, so that numbering stays predictable and doesn't depend on some hidden server-side counter.
 33. As a user, I want my Job's results available for some time after completion in case my first download fails, so that a dropped connection doesn't force me to re-run the whole batch.
@@ -81,11 +82,11 @@ A personal, self-hosted web app where the user uploads a batch of images and run
 
 **Job API contract** (the primary test seam)
 
-- `POST /api/jobs` — multipart submission containing: the uploaded image files; a `profiles` array where each entry is `{ name?, width, height, fit?, padColor?, format, compressionLevel }` (an entry with no `name` is the Open Profile, and is assigned the reserved `custom` output folder — at most one such entry per Job); a required `namingPattern` string that must contain the literal `[sequential]` token. Returns a generated Job id.
+- `POST /api/jobs` — multipart submission containing: the uploaded image files; a `profiles` array where each entry is `{ name?, width, height, fit?, padColor?, format, compressionLevel }` (an entry with no `name` is the Open Profile, and is assigned the reserved `custom` output folder — at most one such entry per Job); a required non-empty `filenamePrefix` string. Returns a generated Job id.
   - `width` and `height` are both required, positive integers (they replace the former `maxWidth`/`maxHeight`).
   - `fit` is one of `contain` | `cover` | `pad` | `stretch`; when omitted it defaults to `contain`.
   - `padColor` is a hex colour string or the literal `transparent`; it is only meaningful when `fit` is `pad`, and defaults to `#ffffff`.
-  - Rejects with a validation error if: `namingPattern` is missing or lacks `[sequential]`; `profiles` is empty; a named profile uses the reserved name `custom` or `open`; `width` or `height` is missing/non-positive; `fit` is present but not one of the four allowed values; `padColor` is present but not a valid hex colour or `transparent`; the batch exceeds configured file-count or per-file size limits.
+  - Rejects with a validation error if: `filenamePrefix` is missing or empty (after trim); `profiles` is empty; a named profile uses the reserved name `custom` or `open`; `width` or `height` is missing/non-positive; `fit` is present but not one of the four allowed values; `padColor` is present but not a valid hex colour or `transparent`; the batch exceeds configured file-count or per-file size limits.
 - `GET /api/jobs/:jobId` — returns Job status (`pending` / `processing` / `completed` / `failed`), progress as `(done, total)` counted over every `(image, profile)` pair, and a download reference once complete.
 - `GET /api/jobs/:jobId/download` — streams the result ZIP.
 
@@ -99,18 +100,18 @@ A personal, self-hosted web app where the user uploads a batch of images and run
   - **Stretch** → `{ fit: 'fill' }`. Output exactly `width`×`height`; upscales when needed; aspect ratio not preserved.
 - Animated GIF/WebP input is processed as a single (first) frame.
 - A failed pair is recorded and processing continues; the Job doesn't abort.
-- On completion, outputs are assembled into a ZIP with one subfolder per Profile (named by the Profile's `name`, or `custom` for the Open Profile). Filenames are rendered from `namingPattern`, substituting `[sequential]` with the per-pair sequence number (reset to 1 per Job, ordered by upload order, zero-padded to the batch's digit count). If any pairs failed, a `_failures.txt` listing the failed image/profile combinations and the reason is included alongside the successful outputs.
+- On completion, outputs are assembled into a ZIP with one subfolder per Profile (named by the Profile's `name`, or `custom` for the Open Profile). Filenames are `<filenamePrefix><sequence number>.<ext>`, where the sequence number is the per-pair number (reset to 1 per Job, ordered by upload order, zero-padded to the batch's digit count). If any pairs failed, a `_failures.txt` listing the failed image/profile combinations and the reason is included alongside the successful outputs.
 - Temp files and the assembled ZIP are retained for a fixed retention window after completion, then automatically deleted by a cleanup process. No persistent Job history is kept beyond that window.
 
 **Frontend**
 
 - A Profile management view (create/edit/delete), backed by `localStorage`. The Profile form has width, height, a Fit Mode selector (Contain default), a Pad Colour input shown only when Fit Mode is Pad, compression, and format. A one-time `localStorage` migration renames legacy `maxWidth`/`maxHeight` to `width`/`height` and adds `fit: 'contain'` to Profiles saved before this change.
-- A Job submission view: batch upload, multi-select of saved Profiles, an Open Profile configuration form (same fields as the Profile form, including Fit Mode and conditional Pad Colour; combinable with saved Profile selection), and a required naming-pattern input.
+- A Job submission view: batch upload, multi-select of saved Profiles, an Open Profile configuration form (same fields as the Profile form, including Fit Mode and conditional Pad Colour; combinable with saved Profile selection), and a required filename-prefix input with a live preview of the resulting filename.
 - A Job status view that polls `GET /api/jobs/:jobId` on an interval and triggers the download once complete.
 
 ## Testing Decisions
 
-- **Primary seam: the Job HTTP API.** Nearly all domain behavior — every Fit Mode (Contain fit-within + no-upscale; Cover fill + center-crop + upscale to exact dimensions; Pad fit + background fill + upscale to exact dimensions; Stretch distort to exact dimensions), EXIF auto-rotate + strip, format conversion (including HEIC input, animated-to-first-frame flattening), multi-Profile + Open Profile fan-out, naming-pattern rendering and zero-padding, partial-failure continuation and `_failures.txt` content, validation errors (including bad `fit` / `padColor` / missing `width`/`height`), and soft-limit rejection — should be tested here: submit a real Job to a running backend instance, poll to completion, unzip the result, and assert on actual output (dimensions, format, folder structure, filenames, failure manifest contents). Tests should only assert on this external behavior — request in, response/ZIP out — never on internal function calls.
+- **Primary seam: the Job HTTP API.** Nearly all domain behavior — every Fit Mode (Contain fit-within + no-upscale; Cover fill + center-crop + upscale to exact dimensions; Pad fit + background fill + upscale to exact dimensions; Stretch distort to exact dimensions), EXIF auto-rotate + strip, format conversion (including HEIC input, animated-to-first-frame flattening), multi-Profile + Open Profile fan-out, filename-prefix rendering and zero-padding, partial-failure continuation and `_failures.txt` content, validation errors (including bad `fit` / `padColor` / missing `width`/`height`), and soft-limit rejection — should be tested here: submit a real Job to a running backend instance, poll to completion, unzip the result, and assert on actual output (dimensions, format, folder structure, filenames, failure manifest contents). Tests should only assert on this external behavior — request in, response/ZIP out — never on internal function calls.
   - Fit Mode assertions: Contain output is bounded by and ≤ the box with source aspect preserved; Cover/Pad/Stretch output is *exactly* `width`×`height`; a source smaller than the box comes out at exactly `width`×`height` for Cover/Pad/Stretch but at its original size for Contain; Pad with a known `padColor` shows that colour in a corner pixel; Stretch of a non-matching aspect ratio changes the aspect ratio.
 - Test fixtures should include: a JPEG/PNG/WebP/GIF/HEIC source image each; an image with a non-default EXIF orientation tag; an animated GIF; a source image smaller than a Profile's box (to verify Contain no-upscale *and* Cover/Pad/Stretch upscale-to-exact); a source whose aspect ratio differs from a test Profile's box (to verify Cover crop, Pad bars, Stretch distortion); a corrupt/unprocessable file (to verify partial-failure handling); a batch exceeding the configured soft limits.
 - Reuse the project's existing Vitest + TypeScript toolchain for these backend integration tests — Vitest is already configured for the current Vue component test, so this is the natural runner rather than introducing a second one.
@@ -127,8 +128,8 @@ A personal, self-hosted web app where the user uploads a batch of images and run
 - An `[original]` filename token or any traceability manifest mapping outputs back to source filenames (ADR-0005) — deliberately not built.
 - Per-Profile crop anchor for Cover — center-crop only (ADR-0007). Configurable anchors (top/bottom/edges) are a later addition if a real need appears.
 - Single-axis Profiles (constrain width or height only, leaving the other unbounded) — both `width` and `height` are always required (ADR-0007).
-- WordPress-style `-WxH` dimension suffixes auto-appended to output filenames — filenames follow the Naming Pattern only; per-Profile ZIP subfolders already separate outputs by Profile.
-- Automatic dimension suffixing aside, no change to naming pattern, ZIP structure, `_failures.txt`, retention, or partial-failure behavior.
+- WordPress-style `-WxH` dimension suffixes auto-appended to output filenames — filenames follow the Filename Prefix only; per-Profile ZIP subfolders already separate outputs by Profile.
+- Automatic dimension suffixing aside, no change to filename prefix, ZIP structure, `_failures.txt`, retention, or partial-failure behavior.
 - Rate limiting, storage quotas, or abuse protection — not needed for a single trusted user (ADR-0002); would need to be added before any public exposure.
 
 ## Further Notes

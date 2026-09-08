@@ -26,7 +26,7 @@ describe('Job fan-out across multiple Profiles', () => {
           { name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 },
           { name: 'web', width: 150, height: 150, format: 'jpeg', compressionLevel: 80 },
         ],
-        namingPattern: 'photo_[sequential]',
+        filenamePrefix: 'photo_',
         images: [
           { blob: new Blob([imageA]), filename: 'a.png' },
           { blob: new Blob([imageB]), filename: 'b.png' },
@@ -49,7 +49,7 @@ describe('Job fan-out across multiple Profiles', () => {
       baseUrl,
       buildJobForm({
         profiles: [{ name: 'thumbnail', width: 10, height: 10, format: 'jpeg', compressionLevel: 80 }],
-        namingPattern: 'img_[sequential]',
+        filenamePrefix: 'img_',
         images: images.map((buffer, i) => ({ blob: new Blob([buffer]), filename: `img-${i}.png` })),
       }),
     )

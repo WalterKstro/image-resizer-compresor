@@ -16,13 +16,26 @@ afterAll(() => {
 })
 
 describe('POST /api/jobs validation', () => {
-  it('rejects a Job whose naming pattern is missing the [sequential] token', async () => {
+  it('rejects a Job whose filename prefix is blank', async () => {
     const response = await fetch(`${baseUrl}/api/jobs`, {
       method: 'POST',
-      body: buildJobForm({ namingPattern: 'banner_event' }),
+      body: buildJobForm({ filenamePrefix: '   ' }),
     })
 
     expect(response.status).toBe(400)
+  })
+
+  it('accepts a bare filename prefix and appends the sequential number', async () => {
+    const zip = await submitAndAwaitJob(
+      baseUrl,
+      buildJobForm({
+        profiles: [{ name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
+        filenamePrefix: 'banner_event',
+        images: [{ blob: new Blob([await pngBuffer(80, 80)]), filename: 'photo.png' }],
+      }),
+    )
+
+    expect(zip.file('thumbnail/banner_event1.jpg')).not.toBeNull()
   })
 
   it('rejects a Job submitted with no Profiles', async () => {
@@ -42,7 +55,7 @@ describe('Job processing (happy path)', () => {
       baseUrl,
       buildJobForm({
         profiles: [{ name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
-        namingPattern: 'banner_event_[sequential]',
+        filenamePrefix: 'banner_event_',
         images: [{ blob: new Blob([input]), filename: 'photo.png' }],
       }),
     )
@@ -65,7 +78,7 @@ describe('Job processing (happy path)', () => {
       baseUrl,
       buildJobForm({
         profiles: [{ name: 'archive', width: 100, height: 100, format: 'jpeg', compressionLevel: 80 }],
-        namingPattern: 'photo_[sequential]',
+        filenamePrefix: 'photo_',
         images: [{ blob: new Blob([input]), filename: 'small.png' }],
       }),
     )

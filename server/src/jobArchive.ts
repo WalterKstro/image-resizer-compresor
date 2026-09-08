@@ -1,9 +1,9 @@
 import JSZip from 'jszip'
 import { processImageForProfile } from './imageProcessing.js'
 import type { ProfileConfig } from './profileSchema.js'
-import { renderFilename } from './namingPattern.js'
+import { renderFilename } from './filenamePrefix.js'
 
-// The pure core of a Job run: images + Profiles + Naming Pattern in, a ZIP
+// The pure core of a Job run: images + Profiles + Filename Prefix in, a ZIP
 // buffer and a failures list out. No Job store, no HTTP, no timers — so a test
 // exercises the fan-out, folder naming, and _failures.txt through one call.
 // jobProcessor.ts threads the result into the Job lifecycle.
@@ -35,7 +35,7 @@ function renderFailuresReport(failures: Failure[]): string {
 export async function buildJobArchive(
   images: JobImage[],
   profiles: NamedProfile[],
-  namingPattern: string,
+  filenamePrefix: string,
   onProgress: (done: number) => void = () => {},
 ): Promise<JobArchive> {
   const zip = new JSZip()
@@ -55,7 +55,7 @@ export async function buildJobArchive(
       const sequenceNumber = index + 1
       try {
         const output = await processImageForProfile(image.buffer, profile)
-        const filename = renderFilename(namingPattern, sequenceNumber, images.length, profile.format)
+        const filename = renderFilename(filenamePrefix, sequenceNumber, images.length, profile.format)
         folder.file(filename, output)
       } catch (error) {
         failures.push({

@@ -44,6 +44,6 @@ dependency-free module, `server/src/profileSchema.ts`.
     later as a per-image/Profile failure in `_failures.txt`. The frontend
     already constrained both through the form; this closes the gap for direct
     API callers.
-- The same `@shared` alias also single-sources `namingPattern.ts`
-  (`SEQUENTIAL_TOKEN` + `isValidNamingPattern`), which had the same
-  `keep in sync` comment.
+- The same `@shared` alias also single-sources `filenamePrefix.ts`
+  (`isValidFilenamePrefix` + `renderFilename`; renamed from `namingPattern.ts`
+  by ADR-0005), which had the same `keep in sync` comment.

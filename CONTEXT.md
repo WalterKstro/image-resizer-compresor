@@ -12,9 +12,9 @@ _Avoid_: Preset, template.
 A single batch run: a set of uploaded images processed against one or more selected Profiles, producing one downloadable ZIP.
 _Avoid_: Batch, run, task.
 
-**Naming Pattern**:
-A required, Job-level template controlling output filenames, containing a `[sequential]` token (e.g. `banner_event_[sequential]`). Not tied to any Profile, and does not reference the original filename.
-_Avoid_: Filename template, output pattern.
+**Filename Prefix**:
+A required, Job-level literal string that every output filename starts with; a sequential number is then appended automatically. Not tied to any Profile, and does not reference the original filename.
+_Avoid_: Naming Pattern, filename template, output pattern, `[sequential]` token.
 
 **Fit Mode**:
 A per-Profile choice of how an image is fitted to the Profile's width/height: one of Contain, Cover, Pad, or Stretch. Defaults to Contain.

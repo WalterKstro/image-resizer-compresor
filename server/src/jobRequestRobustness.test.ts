@@ -18,7 +18,7 @@ describe('POST /api/jobs malformed input', () => {
   it('rejects malformed JSON in the profiles field with a 400, not a 500', async () => {
     const form = new FormData()
     form.append('profiles', '{not valid json')
-    form.append('namingPattern', 'photo_[sequential]')
+    form.append('filenamePrefix', 'photo_')
     form.append('images', new Blob([new Uint8Array([0])]), 'photo.jpg')
 
     const response = await fetch(`${baseUrl}/api/jobs`, { method: 'POST', body: form })

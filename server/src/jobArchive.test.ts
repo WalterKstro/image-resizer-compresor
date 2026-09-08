@@ -25,7 +25,7 @@ describe('buildJobArchive', () => {
     const { zip } = await buildJobArchive(
       [await image('a.png'), await image('b.png')],
       [profile({ name: 'web' }), profile({ name: 'thumbnail' })],
-      'photo_[sequential]',
+      'photo_',
     )
 
     const unzipped = await JSZip.loadAsync(zip)
@@ -42,7 +42,7 @@ describe('buildJobArchive', () => {
     const { zip, failures } = await buildJobArchive(
       [{ buffer: Buffer.from('not an image'), filename: 'broken.png' }, await image('ok.png')],
       [profile({ name: 'web' })],
-      'out_[sequential]',
+      'out_',
     )
 
     expect(failures).toHaveLength(1)
@@ -58,7 +58,7 @@ describe('buildJobArchive', () => {
     await buildJobArchive(
       [await image('a.png'), await image('b.png'), await image('c.png')],
       [profile({ name: 'web' })],
-      'p_[sequential]',
+      'p_',
       (done) => readings.push(done),
     )
 

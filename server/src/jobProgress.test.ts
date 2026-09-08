@@ -27,7 +27,7 @@ describe('Job progress reporting', () => {
       baseUrl,
       buildJobForm({
         profiles,
-        namingPattern: 'photo_[sequential]',
+        filenamePrefix: 'photo_',
         images: images.map((buffer, i) => ({ blob: new Blob([buffer]), filename: `img-${i}.png` })),
       }),
     )

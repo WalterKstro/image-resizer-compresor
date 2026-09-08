@@ -81,3 +81,40 @@ describe('JobSubmissionView — the single Profile create/edit dialog', () => {
     expect(form.textContent).toContain('Save')
   })
 })
+
+describe('JobSubmissionView — filename prefix field', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    __resetProfilesForTests()
+  })
+
+  afterEach(() => {
+    wrapper?.unmount()
+  })
+
+  it('shows no preview until a prefix is entered', () => {
+    wrapper = mount(JobSubmissionView)
+    expect(wrapper.find('[data-testid="filename-preview"]').exists()).toBe(false)
+  })
+
+  it('previews the first output filename, appending the sequential number', async () => {
+    wrapper = mount(JobSubmissionView)
+
+    await wrapper.find('input[name="filenamePrefix"]').setValue('semilleros_saber_')
+
+    // No files, no Profile yet: 1-digit padding, jpg fallback extension.
+    expect(wrapper.find('[data-testid="filename-preview"]').text()).toContain(
+      'semilleros_saber_1.jpg',
+    )
+  })
+
+  it('takes the preview extension from the first selected Profile', async () => {
+    seed('web', { format: 'webp' })
+    wrapper = mount(JobSubmissionView)
+
+    await wrapper.find('input[name="filenamePrefix"]').setValue('img_')
+    await wrapper.find('[data-testid="profile-option"]').trigger('click')
+
+    expect(wrapper.find('[data-testid="filename-preview"]').text()).toContain('img_1.webp')
+  })
+})
