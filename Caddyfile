@@ -1,0 +1,28 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+	servers {
+		trusted_proxies static private_ranges 100.0.0.0/8
+	}
+}
+
+:{$PORT:8080} {
+	encode gzip zstd
+
+	# Health check for Railway.
+	respond /health 200
+
+	# API lives in the separate image-resizer-api service, reached over
+	# Railway private networking. Override with API_UPSTREAM if renamed.
+	handle /api/* {
+		reverse_proxy {$API_UPSTREAM:image-resizer-api.railway.internal:3000}
+	}
+
+	# Static SPA build (Vite output).
+	handle {
+		root * /app/dist
+		try_files {path} /index.html
+		file_server
+	}
+}
