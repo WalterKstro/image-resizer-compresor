@@ -25,6 +25,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
     limits: { fileSize: limits.maxFileSizeBytes, files: limits.maxFileCount },
   })
 
+  // Liveness probe for the docker compose healthcheck (and any other host).
+  app.get('/api/health', (_req, res) => {
+    res.json({ status: 'ok' })
+  })
+
   app.post('/api/jobs', upload.array('images'), (req, res) => {
     const filenamePrefix = req.body.filenamePrefix
 
