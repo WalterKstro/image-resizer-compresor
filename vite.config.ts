@@ -6,6 +6,9 @@ import vueDevTools from 'vite-plugin-vue-devtools'
 import Components from 'unplugin-vue-components/vite'
 import { PrimeVueResolver } from '@primevue/auto-import-resolver'
 
+// Inside docker compose the API is another container (`api`), not localhost.
+const apiProxyTarget = process.env.API_PROXY_TARGET ?? 'http://localhost:3000'
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
@@ -28,12 +31,12 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     proxy: {
-      '/api': 'http://localhost:3000',
+      '/api': apiProxyTarget,
     },
   },
   preview: {
     proxy: {
-      '/api': 'http://localhost:3000',
+      '/api': apiProxyTarget,
     },
   },
 })
