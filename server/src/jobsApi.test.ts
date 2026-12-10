@@ -16,6 +16,12 @@ afterAll(() => {
 })
 
 describe('POST /api/jobs validation', () => {
+  it('rejects a request with no body as a client error, not a crash', async () => {
+    const response = await fetch(`${baseUrl}/api/jobs`, { method: 'POST' })
+
+    expect(response.status).toBe(400)
+  })
+
   it('rejects a Job whose filename prefix is blank', async () => {
     const response = await fetch(`${baseUrl}/api/jobs`, {
       method: 'POST',

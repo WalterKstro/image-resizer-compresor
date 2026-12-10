@@ -31,7 +31,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
   })
 
   app.post('/api/jobs', upload.array('images'), (req, res) => {
-    const filenamePrefix = req.body.filenamePrefix
+    // Express 5 leaves req.body undefined when multer had no multipart body
+    // to parse; treat that as an empty form so validation answers 400.
+    const body: Record<string, unknown> = req.body ?? {}
+    const filenamePrefix = body.filenamePrefix
 
     if (!isValidFilenamePrefix(filenamePrefix)) {
       res.status(400).json({ error: 'filenamePrefix is required' })
@@ -40,7 +43,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
     let profiles: NamedProfile[]
     try {
-      profiles = JSON.parse(req.body.profiles ?? '[]') as NamedProfile[]
+      profiles = JSON.parse((body.profiles as string | undefined) ?? '[]') as NamedProfile[]
     } catch {
       res.status(400).json({ error: 'profiles must be valid JSON' })
       return
