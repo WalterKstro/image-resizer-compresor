@@ -1,0 +1,112 @@
+# One file, two profiles (pick with COMPOSE_PROFILES, set in .env):
+#   dev  - hot reload: Vite on :5173, API (tsx watch) on :3000
+#            docker compose up --build
+#   prod - mirrors Railway: Caddy serves the built SPA on :8080, API internal
+#            COMPOSE_PROFILES=prod docker compose up --build
+# Don't run both profiles at once: api and api-dev share the `api` hostname.
+#
+# No named volumes: there is no state to persist. Profiles live in the
+# browser's localStorage and Jobs/ZIPs live in API memory (ADR-0002, ADR-0009).
+
+name: image-resizer
+
+x-api-common: &api-common
+  env_file:
+    - path: .env
+      required: false
+  init: true
+  # Jobs are processed and zipped entirely in memory.
+  mem_limit: ${API_MEM_LIMIT:-2g}
+  healthcheck:
+    test:
+      - CMD
+      - node
+      - -e
+      - "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+    interval: 10s
+    timeout: 3s
+    retries: 5
+    start_period: 20s
+
+services:
+  # ---------- prod ----------
+  api:
+    <<: *api-common
+    profiles: [prod]
+    build:
+      context: ./server
+      target: runtime
+    expose:
+      - "3000"
+    # Internal network only: no host port, no internet egress (ADR-0011).
+    networks:
+      - backend
+    restart: unless-stopped
+
+  web:
+    profiles: [prod]
+    build:
+      context: .
+      target: runtime
+    environment:
+      API_UPSTREAM: api:3000
+    ports:
+      - "8080:8080"
+    networks:
+      - edge
+      - backend
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # ---------- dev ----------
+  api-dev:
+    <<: *api-common
+    profiles: [dev]
+    build:
+      context: ./server
+      target: dev
+    volumes:
+      - ./server/src:/app/src
+    ports:
+      - "3000:3000"
+    networks:
+      # An `internal` network can't publish ports, so dev also joins `edge`.
+      edge:
+      backend:
+        aliases:
+          - api
+
+  web-dev:
+    profiles: [dev]
+    build:
+      context: .
+      target: dev
+    environment:
+      API_PROXY_TARGET: http://api:3000
+    volumes:
+      - .:/app
+      # Anonymous volumes keep the image's Linux node_modules from being
+      # shadowed by the host's (macOS) ones. Recreate them after a dependency
+      # change: docker compose up --build --renew-anon-volumes
+      - /app/node_modules
+      - /app/server/node_modules
+    ports:
+      - "5173:5173"
+    networks:
+      - edge
+      - backend
+    depends_on:
+      api-dev:
+        condition: service_healthy
+
+networks:
+  edge:
+  backend:
+    internal: true

@@ -47,3 +47,6 @@ playwright-report/
 # docs
 /docs/
 
+
+# Environment (template: .env.example)
+.env
