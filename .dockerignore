@@ -1,0 +1,18 @@
+# Build context for the web image (root Dockerfile).
+.git
+.claude
+.vscode
+.scratch
+docs
+node_modules
+server/node_modules
+dist
+server/dist
+coverage
+playwright-report
+test-results
+*.tsbuildinfo
+.eslintcache
+*.local
+.env
+.env.*

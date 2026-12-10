@@ -50,6 +50,16 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN bun install typescript --no-save && bunx tsc --build
 
+# Dev target (docker compose `dev` profile): reuses the builder's
+# libvips+libheif stack, adds devDependencies and runs `tsx watch`; src/ is
+# bind-mounted by compose. It sits before `runtime` on purpose: builders that
+# don't pick a target (Railway) build the last stage, which must stay `runtime`.
+FROM builder AS dev
+ENV NODE_ENV=development
+RUN bun install
+EXPOSE 3000
+CMD ["bun", "run", "dev"]
+
 FROM node:22-bookworm-slim AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive
