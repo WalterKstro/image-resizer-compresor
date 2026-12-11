@@ -1,0 +1,247 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useConfirm } from 'primevue/useconfirm'
+import ProfileForm from './ProfileForm.vue'
+import { useProfiles } from '../composables/useProfiles'
+import { useProfilesPanel } from '../composables/useProfilesPanel'
+import { useJobSelection } from '../composables/useJobSelection'
+import { profileDetails } from '../utils/profileBadges'
+import { profileConfigFrom, type Profile, type ProfileInput } from '../types/profile'
+
+// Managing Profiles, away from the Job: list, create, edit, duplicate, delete.
+// The Job bar only selects them.
+
+const { profiles, createProfile, updateProfile, deleteProfile } = useProfiles()
+const panel = useProfilesPanel()
+const { select, deselect } = useJobSelection()
+const confirm = useConfirm()
+
+const formError = ref<string | null>(null)
+watch([panel.view, panel.editing], () => {
+  formError.value = null
+})
+
+const visible = computed({
+  get: () => panel.isOpen.value,
+  set: (open) => {
+    if (!open) panel.close()
+  },
+})
+
+const header = computed(() => {
+  if (panel.view.value === 'list') return 'Profiles'
+  return panel.editing.value ? 'Edit Profile' : 'New Profile'
+})
+
+const rows = computed(() =>
+  profiles.value.map((profile) => ({ profile, details: profileDetails(profile) })),
+)
+
+function onSubmit(input: ProfileInput) {
+  const editing = panel.editing.value
+  if (editing) {
+    const result = updateProfile(editing.id, input)
+    if (!result.ok) {
+      formError.value = result.error
+      return
+    }
+  } else {
+    const result = createProfile(input)
+    if (!result.ok) {
+      formError.value = result.error
+      return
+    }
+    // A new Profile is meant for this Job: select it right away.
+    select(result.profile.id)
+  }
+  panel.backToList()
+}
+
+function onCancel() {
+  panel.backToList()
+}
+
+function duplicate(profile: Profile) {
+  const result = createProfile({ ...profileConfigFrom(profile), name: `${profile.name} copy` })
+  if (result.ok) panel.openEdit(result.profile)
+}
+
+function remove(profile: Profile) {
+  confirm.require({
+    header: 'Delete Profile',
+    message: `Delete “${profile.name}”? This cannot be undone.`,
+    icon: 'pi pi-exclamation-triangle',
+    acceptLabel: 'Delete',
+    rejectLabel: 'Cancel',
+    acceptProps: { severity: 'danger' },
+    rejectProps: { severity: 'secondary', outlined: true },
+    accept: () => {
+      deleteProfile(profile.id)
+      deselect([profile.id])
+    },
+  })
+}
+</script>
+
+<template>
+  <Drawer
+    v-model:visible="visible"
+    position="right"
+    :header="header"
+    class="profiles-drawer"
+    :pt="{ root: { 'data-testid': 'profiles-drawer' } }"
+  >
+    <template v-if="panel.view.value === 'form'">
+      <Button
+        v-if="profiles.length > 0"
+        type="button"
+        class="drawer-back"
+        label="All Profiles"
+        icon="pi pi-arrow-left"
+        severity="secondary"
+        text
+        size="small"
+        @click="panel.backToList()"
+      />
+      <ProfileForm
+        :key="panel.editing.value?.id ?? 'new'"
+        :initial-value="panel.editing.value"
+        :error="formError"
+        :submit-label="panel.editing.value ? 'Save' : 'Create Profile'"
+        :show-cancel="true"
+        @submit="onSubmit"
+        @cancel="onCancel"
+      />
+    </template>
+
+    <template v-else>
+      <Button
+        type="button"
+        class="drawer-new"
+        label="New Profile"
+        icon="pi pi-plus"
+        severity="secondary"
+        outlined
+        @click="panel.openCreate()"
+      />
+
+      <p v-if="profiles.length === 0" class="drawer-empty">
+        No Profiles yet. A Profile is a saved size, Fit Mode, format and quality you can reuse
+        across Jobs.
+      </p>
+
+      <ul v-else class="drawer-list">
+        <li
+          v-for="{ profile, details } in rows"
+          :key="profile.id"
+          class="drawer-row"
+          data-testid="drawer-profile"
+        >
+          <div class="drawer-row-text">
+            <span class="drawer-row-name">{{ profile.name }}</span>
+            <span class="drawer-row-details">{{ details }}</span>
+          </div>
+          <div class="drawer-row-actions">
+            <Button
+              icon="pi pi-pencil"
+              severity="secondary"
+              text
+              rounded
+              size="small"
+              :aria-label="`Edit ${profile.name}`"
+              v-tooltip.bottom="'Edit'"
+              @click="panel.openEdit(profile)"
+            />
+            <Button
+              icon="pi pi-copy"
+              severity="secondary"
+              text
+              rounded
+              size="small"
+              :aria-label="`Duplicate ${profile.name}`"
+              v-tooltip.bottom="'Duplicate'"
+              @click="duplicate(profile)"
+            />
+            <Button
+              icon="pi pi-trash"
+              severity="danger"
+              text
+              rounded
+              size="small"
+              :aria-label="`Delete ${profile.name}`"
+              v-tooltip.bottom="'Delete'"
+              @click="remove(profile)"
+            />
+          </div>
+        </li>
+      </ul>
+    </template>
+  </Drawer>
+</template>
+
+<style scoped>
+.drawer-back {
+  margin: -0.25rem 0 0.75rem -0.5rem;
+}
+
+.drawer-new {
+  width: 100%;
+  margin-bottom: 1rem;
+}
+
+.drawer-empty {
+  margin: 0;
+  color: var(--p-text-muted-color);
+  line-height: 1.5;
+}
+
+.drawer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.drawer-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--p-content-border-color);
+}
+
+.drawer-row:last-child {
+  border-bottom: none;
+}
+
+.drawer-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.drawer-row-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.drawer-row-details {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--p-text-muted-color);
+}
+
+.drawer-row-actions {
+  display: flex;
+  flex: none;
+}
+</style>
+
+<style>
+.profiles-drawer.p-drawer {
+  width: min(100vw, 26rem);
+}
+</style>

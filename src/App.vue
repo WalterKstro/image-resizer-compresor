@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import JobSubmissionView from './components/JobSubmissionView.vue'
+import ProfilesDrawer from './components/ProfilesDrawer.vue'
 import { useDarkMode } from './composables/useDarkMode'
 import { useProfilesPanel } from './composables/useProfilesPanel'
 
@@ -18,7 +19,7 @@ const panel = useProfilesPanel()
         icon="pi pi-sliders-h"
         severity="secondary"
         text
-        @click="panel.openCreate()"
+        @click="panel.openList()"
       />
       <Button
         :icon="isDark ? 'pi pi-sun' : 'pi pi-moon'"
@@ -32,6 +33,7 @@ const panel = useProfilesPanel()
   </header>
 
   <JobSubmissionView />
+  <ProfilesDrawer />
 </template>
 
 <style scoped>

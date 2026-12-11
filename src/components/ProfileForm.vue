@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue'
+import { nextTick, onMounted, ref, useId } from 'vue'
 import ProfileFields from './ProfileFields.vue'
 import {
   emptyProfileConfig,
@@ -23,12 +23,19 @@ const emit = defineEmits<{ submit: [ProfileInput]; cancel: [] }>()
 
 const uid = useId()
 
-// Read once: the Dialog in JobSubmissionView mounts/unmounts this form fresh
+// Read once: the Profiles drawer mounts/unmounts this form fresh
 // for every create/edit, so re-reading initialValue on change isn't needed.
 const name = ref(props.initialValue?.name ?? '')
 const config = ref<ProfileConfig>(
   props.initialValue ? profileConfigFrom(props.initialValue) : emptyProfileConfig(),
 )
+
+// The form opens for one purpose: start typing the name.
+const nameField = ref<HTMLElement | null>(null)
+onMounted(async () => {
+  await nextTick()
+  nameField.value?.querySelector('input')?.focus()
+})
 
 function onSubmit() {
   emit('submit', { name: name.value, ...config.value })
@@ -37,7 +44,7 @@ function onSubmit() {
 
 <template>
   <form data-testid="profile-form" @submit.prevent="onSubmit">
-    <div class="field">
+    <div ref="nameField" class="field">
       <label :for="`${uid}-name`">Name</label>
       <InputText :id="`${uid}-name`" name="name" v-model="name" :disabled="disabled" />
     </div>

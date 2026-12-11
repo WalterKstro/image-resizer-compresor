@@ -2,22 +2,19 @@
 import { computed, ref, watch } from 'vue'
 import ImageTray from './ImageTray.vue'
 import ProfileChips from './ProfileChips.vue'
-import ProfileForm from './ProfileForm.vue'
 import { useProfiles } from '../composables/useProfiles'
 import { useJobSubmission } from '../composables/useJobSubmission'
-import { useProfilesPanel } from '../composables/useProfilesPanel'
+import { useJobSelection } from '../composables/useJobSelection'
 import { filenamePreviews, outputSummary, submitBlocker } from '../utils/jobSummary'
-import type { ProfileInput } from '../types/profile'
 
 // The Job screen: the light table (images) above, the Job bar below. The bar
 // shows what the Job will produce, then its progress, then its Job Result.
 
-const { profiles, createProfile, updateProfile } = useProfiles()
+const { profiles } = useProfiles()
 const { uiStatus, error, progress, failureCount, downloadUrl, submit, reset } = useJobSubmission()
 
 const files = ref<File[]>([])
-const selectedProfileIds = ref<string[]>([])
-const filenamePrefix = ref('')
+const { selectedProfileIds, filenamePrefix } = useJobSelection()
 
 const selectedProfiles = computed(() =>
   profiles.value.filter((profile) => selectedProfileIds.value.includes(profile.id)),
@@ -81,49 +78,6 @@ async function onSubmit() {
     profiles: selectedProfiles.value,
     filenamePrefix: filenamePrefix.value,
   })
-}
-
-// --- New / Edit Profile dialog ---------------------------------------------
-// Opened from the header's Profiles button and the Job bar, both through the
-// shared panel state.
-
-const panel = useProfilesPanel()
-const dialogError = ref<string | null>(null)
-
-const dialogOpen = computed({
-  get: () => panel.isOpen.value,
-  set: (open) => {
-    if (!open) closeDialog()
-  },
-})
-
-watch(panel.isOpen, () => {
-  dialogError.value = null
-})
-
-function closeDialog() {
-  panel.close()
-  dialogError.value = null
-}
-
-function onDialogSubmit(input: ProfileInput) {
-  const editing = panel.editing.value
-  if (editing) {
-    const result = updateProfile(editing.id, input)
-    if (!result.ok) {
-      dialogError.value = result.error
-      return
-    }
-  } else {
-    const result = createProfile(input)
-    if (!result.ok) {
-      dialogError.value = result.error
-      return
-    }
-    // Select the just-created Profile so it's part of this Job right away.
-    selectedProfileIds.value = [...selectedProfileIds.value, result.profile.id]
-  }
-  closeDialog()
 }
 </script>
 
@@ -236,22 +190,6 @@ function onDialogSubmit(input: ProfileInput) {
       </div>
     </footer>
   </form>
-
-  <Dialog
-    v-model:visible="dialogOpen"
-    modal
-    :header="panel.editing.value ? 'Edit Profile' : 'New Profile'"
-    :style="{ width: '30rem' }"
-  >
-    <ProfileForm
-      :initial-value="panel.editing.value"
-      :error="dialogError"
-      :submit-label="panel.editing.value ? 'Save' : 'Create Profile'"
-      :show-cancel="true"
-      @submit="onDialogSubmit"
-      @cancel="closeDialog"
-    />
-  </Dialog>
 </template>
 
 <style scoped>
