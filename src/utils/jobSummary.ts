@@ -3,7 +3,7 @@
 // Profile; exactly one image × one Profile yields the image itself, anything
 // else a ZIP.
 
-import { renderFilename } from '@shared/filenamePrefix'
+import { filenamePrefixError, renderFilename } from '@shared/filenamePrefix'
 import type { ProfileFormat } from '../types/profile'
 
 type HasFormat = { format: ProfileFormat }
@@ -25,8 +25,7 @@ export function submitBlocker(job: {
 }): string | null {
   if (job.imageCount === 0) return 'Add images to process.'
   if (job.profileCount === 0) return 'Select at least one Profile.'
-  if (job.filenamePrefix.trim() === '') return 'Type a filename prefix.'
-  return null
+  return filenamePrefixError(job.filenamePrefix)
 }
 
 // The first output filename for each distinct output format. Padding follows
@@ -36,18 +35,12 @@ export function filenamePreviews(
   imageCount: number,
   profiles: HasFormat[],
 ): string[] {
-  if (filenamePrefix.trim() === '') return []
+  if (filenamePrefixError(filenamePrefix)) return []
   const formats = profiles.length > 0 ? [...new Set(profiles.map((p) => p.format))] : ['jpeg']
   return formats.map((format) => renderFilename(filenamePrefix, 1, imageCount || 1, format))
 }
 
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  const kb = bytes / 1024
-  if (kb < 1024) return `${Math.round(kb)} KB`
-  const mb = kb / 1024
-  return mb < 10 ? `${mb.toFixed(1)} MB` : `${Math.round(mb)} MB`
-}
+export { formatBytes } from '@shared/formatBytes'
 
 // HEIC/HEIF is accepted by the server but no mainstream browser decodes it,
 // and some browsers report an empty type for it, so check the name too.

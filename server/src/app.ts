@@ -1,6 +1,7 @@
 import express, { type Express, type ErrorRequestHandler } from 'express'
 import multer from 'multer'
-import { isValidFilenamePrefix } from './filenamePrefix.js'
+import { filenamePrefixError, isValidFilenamePrefix } from './filenamePrefix.js'
+import { formatBytes } from './formatBytes.js'
 import { startJob, getJob } from './job.js'
 import { runJob } from './jobProcessor.js'
 import type { NamedProfile } from './jobResult.js'
@@ -16,6 +17,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const limits = options.limits ?? getDefaultLimits()
   const retentionMs = options.retentionMs ?? getDefaultRetentionMs()
   const app = express()
+
+  // User-facing wording for the batch limits, whichever layer enforces them.
+  const tooManyImages = `Too many images: this server accepts up to ${limits.maxFileCount} per Job.`
+  const imageTooLarge = `An image is larger than this server’s limit of ${formatBytes(limits.maxFileSizeBytes)} per image.`
 
   // Enforced at the multer/busboy layer too (not just after full buffering)
   // so an oversized upload is rejected mid-stream rather than filling memory
@@ -37,7 +42,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     const filenamePrefix = body.filenamePrefix
 
     if (!isValidFilenamePrefix(filenamePrefix)) {
-      res.status(400).json({ error: 'filenamePrefix is required' })
+      res.status(400).json({ error: filenamePrefixError(filenamePrefix) })
       return
     }
 
@@ -58,14 +63,14 @@ export function createApp(options: CreateAppOptions = {}): Express {
     const files = (req.files as Express.Multer.File[] | undefined) ?? []
 
     if (files.length > limits.maxFileCount) {
-      res.status(400).json({ error: `batch exceeds the maximum of ${limits.maxFileCount} files` })
+      res.status(400).json({ error: tooManyImages })
       return
     }
 
     const oversizedFile = files.find((file) => file.size > limits.maxFileSizeBytes)
     if (oversizedFile) {
       res.status(400).json({
-        error: `"${oversizedFile.originalname}" exceeds the maximum file size of ${limits.maxFileSizeBytes} bytes`,
+        error: imageTooLarge.replace('An image', `“${oversizedFile.originalname}”`),
       })
       return
     }
@@ -103,7 +108,13 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   const handleUploadErrors: ErrorRequestHandler = (err, _req, res, next) => {
     if (err instanceof multer.MulterError) {
-      res.status(400).json({ error: err.message })
+      const error =
+        err.code === 'LIMIT_FILE_COUNT'
+          ? tooManyImages
+          : err.code === 'LIMIT_FILE_SIZE'
+            ? imageTooLarge
+            : err.message
+      res.status(400).json({ error })
       return
     }
     next(err)

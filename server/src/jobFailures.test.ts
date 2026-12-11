@@ -116,6 +116,9 @@ describe('Soft limits (small configured limits)', () => {
     })
 
     expect(response.status).toBe(400)
+    expect(((await response.json()) as { error: string }).error).toBe(
+      'Too many images: this server accepts up to 2 per Job.',
+    )
   })
 
   it('rejects a batch with a file exceeding the configured per-file size limit', async () => {
@@ -128,5 +131,8 @@ describe('Soft limits (small configured limits)', () => {
     })
 
     expect(response.status).toBe(400)
+    expect(((await response.json()) as { error: string }).error).toBe(
+      'An image is larger than this server’s limit of 1 KB per image.',
+    )
   })
 })

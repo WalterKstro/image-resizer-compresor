@@ -132,6 +132,10 @@ function toggle(id: string) {
 }
 
 .chip-name {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
 }
 

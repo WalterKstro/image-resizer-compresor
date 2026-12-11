@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, useId } from 'vue'
+import { nextTick, onMounted, ref, useId, watch } from 'vue'
 import ProfileFields from './ProfileFields.vue'
 import {
   emptyProfileConfig,
+  isValidPadColor,
   profileConfigFrom,
   type ProfileConfig,
   type ProfileInput,
@@ -16,7 +17,13 @@ const props = withDefaults(
     showCancel?: boolean
     disabled?: boolean
   }>(),
-  { initialValue: null, error: null, submitLabel: 'Create Profile', showCancel: false, disabled: false },
+  {
+    initialValue: null,
+    error: null,
+    submitLabel: 'Create Profile',
+    showCancel: false,
+    disabled: false,
+  },
 )
 
 const emit = defineEmits<{ submit: [ProfileInput]; cancel: [] }>()
@@ -37,7 +44,53 @@ onMounted(async () => {
   nameField.value?.querySelector('input')?.focus()
 })
 
+// --- Field errors --------------------------------------------------------------
+// Checked before submitting and shown under the field they belong to; each
+// clears as soon as its field changes. The parent's error (from saving) is
+// hidden once the form is edited again.
+
+type FieldErrors = Partial<Record<'name' | 'width' | 'height' | 'padColor', string>>
+
+const fieldErrors = ref<FieldErrors>({})
+const parentErrorVisible = ref(true)
+
+const isPixelCount = (value: unknown) =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1
+
+function checkFields(): FieldErrors {
+  const errors: FieldErrors = {}
+  if (name.value.trim() === '') errors.name = 'Give the Profile a name.'
+  if (!isPixelCount(config.value.width)) errors.width = 'Use a whole number of pixels, 1 or more.'
+  if (!isPixelCount(config.value.height)) errors.height = 'Use a whole number of pixels, 1 or more.'
+  if (config.value.fit === 'pad' && !isValidPadColor(config.value.padColor ?? '')) {
+    errors.padColor = 'Use a hex colour like #ffffff, or transparent.'
+  }
+  return errors
+}
+
+watch(name, () => {
+  delete fieldErrors.value.name
+  parentErrorVisible.value = false
+})
+
+watch(config, (next, previous) => {
+  for (const key of ['width', 'height', 'padColor'] as const) {
+    if (next[key] !== previous[key]) delete fieldErrors.value[key]
+  }
+  parentErrorVisible.value = false
+})
+
+watch(
+  () => props.error,
+  () => {
+    parentErrorVisible.value = true
+  },
+)
+
 function onSubmit() {
+  fieldErrors.value = checkFields()
+  if (Object.keys(fieldErrors.value).length > 0) return
+  parentErrorVisible.value = true
   emit('submit', { name: name.value, ...config.value })
 }
 </script>
@@ -46,12 +99,25 @@ function onSubmit() {
   <form data-testid="profile-form" @submit.prevent="onSubmit">
     <div ref="nameField" class="field">
       <label :for="`${uid}-name`">Name</label>
-      <InputText :id="`${uid}-name`" name="name" v-model="name" :disabled="disabled" />
+      <InputText
+        :id="`${uid}-name`"
+        name="name"
+        v-model="name"
+        :invalid="!!fieldErrors.name"
+        :aria-invalid="!!fieldErrors.name"
+        :aria-describedby="fieldErrors.name ? `${uid}-name-error` : undefined"
+        :disabled="disabled"
+      />
+      <small v-if="fieldErrors.name" :id="`${uid}-name-error`" class="field-error">
+        {{ fieldErrors.name }}
+      </small>
     </div>
 
-    <ProfileFields v-model="config" :disabled="disabled" />
+    <ProfileFields v-model="config" :errors="fieldErrors" :disabled="disabled" />
 
-    <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
+    <Message v-if="error && parentErrorVisible" severity="error" :closable="false">
+      {{ error }}
+    </Message>
 
     <div class="form-actions">
       <Button type="submit" :label="submitLabel" :disabled="disabled" />

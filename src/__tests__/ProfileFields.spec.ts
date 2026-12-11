@@ -39,3 +39,20 @@ describe('ProfileFields', () => {
     expect(config.width).toBe(1920)
   })
 })
+
+describe('ProfileFields — what the 0–100 dial means', () => {
+  it('is Quality for lossy formats: higher is a better image and a larger file', () => {
+    for (const format of ['jpeg', 'webp', 'avif'] as const) {
+      const wrapper = mountFields({ ...emptyProfileConfig(), format })
+      expect(wrapper.text()).toContain('Quality')
+      expect(wrapper.text()).toContain('Higher = better image, larger file')
+      expect(wrapper.text()).not.toContain('Compression level')
+    }
+  })
+
+  it('is Compression effort for PNG, which is always lossless', () => {
+    const wrapper = mountFields({ ...emptyProfileConfig(), format: 'png' })
+    expect(wrapper.text()).toContain('Compression effort')
+    expect(wrapper.text()).toContain('Higher = smaller file, slower. PNG is always lossless.')
+  })
+})

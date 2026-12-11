@@ -66,3 +66,66 @@ describe('useJobSubmission — getting the Job Result again', () => {
     expect(job.error.value).toBeNull()
   })
 })
+
+describe('useJobSubmission — when the Job goes wrong', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  async function submitOne(filename: string) {
+    const job = useJobSubmission()
+    await job.submit({
+      files: [new File([new Uint8Array([1])], filename, { type: 'image/png' })],
+      profiles: [profile],
+      filenamePrefix: 'event_',
+    })
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    await flushPromises()
+    return job
+  }
+
+  it('stops waiting when the server no longer knows the Job, and says so', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === 'POST'
+          ? Response.json({ jobId: 'job-7' }, { status: 202 })
+          : Response.json({ error: 'Job not found' }, { status: 404 }),
+      ),
+    )
+
+    const job = await submitOne('a.png')
+
+    expect(job.uiStatus.value).toBe('failed')
+    expect(job.error.value).toBe(
+      'The server no longer has this Job (it may have restarted). Process it again.',
+    )
+  })
+
+  it('names the image that could not be read', async () => {
+    stubJobApi({
+      status: 'failed',
+      progress: { done: 1, total: 1 },
+      error: 'Input buffer contains unsupported image format',
+    })
+
+    const job = await submitOne('broken.png')
+
+    expect(job.error.value).toBe(
+      '“broken.png” couldn’t be read as an image. It may be damaged or not an image at all.',
+    )
+  })
+
+  it('passes other processing errors through, still naming the image', async () => {
+    stubJobApi({ status: 'failed', progress: { done: 1, total: 1 }, error: 'out of memory' })
+
+    const job = await submitOne('huge.png')
+
+    expect(job.error.value).toBe('“huge.png” couldn’t be processed: out of memory')
+  })
+})

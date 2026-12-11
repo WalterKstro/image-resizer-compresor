@@ -38,6 +38,10 @@ body {
   font-size: 0.9rem;
 }
 
+.field-error {
+  color: var(--p-message-error-color, var(--p-red-500));
+}
+
 .slider-field {
   display: flex;
   align-items: center;

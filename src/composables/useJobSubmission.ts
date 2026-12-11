@@ -28,6 +28,18 @@ function toPayloadConfig(config: ProfileConfig) {
   return normalizeProfileConfig(profileConfigFrom(config))
 }
 
+// The one-image Job's failure, naming the image. sharp's messages for a file
+// it can't decode are opaque, so those get a plain-language rewrite.
+const UNREADABLE_IMAGE =
+  /unsupported image format|corrupt|premature end|bad seek|vipsjpeg|not a known file format/i
+
+function describeImageFailure(filename: string, reason: string): string {
+  if (UNREADABLE_IMAGE.test(reason)) {
+    return `“${filename}” couldn’t be read as an image. It may be damaged or not an image at all.`
+  }
+  return `“${filename}” couldn’t be processed: ${reason}`
+}
+
 const downloadUrlFor = (jobId: string) => `/api/jobs/${jobId}/download`
 
 function triggerDownload(jobId: string): void {
@@ -52,6 +64,9 @@ export function useJobSubmission() {
     uiStatus.value === 'completed' && jobId.value ? downloadUrlFor(jobId.value) : null,
   )
 
+  // The single image of a one-image Job, so a failure can name it.
+  let firstFilename = ''
+
   let cancelled = false
   onUnmounted(() => {
     cancelled = true
@@ -70,6 +85,16 @@ export function useJobSubmission() {
 
     try {
       const response = await fetch(`/api/jobs/${id}`)
+
+      // Jobs live in API memory: a restart (or the retention window) loses
+      // them, and polling would otherwise wait forever.
+      if (response.status === 404) {
+        if (cancelled) return
+        error.value = 'The server no longer has this Job (it may have restarted). Process it again.'
+        uiStatus.value = 'failed'
+        return
+      }
+
       const body = (await response.json()) as JobStatusResponse
 
       if (cancelled) return
@@ -84,7 +109,7 @@ export function useJobSubmission() {
 
       if (body.status === 'failed') {
         error.value = body.error
-          ? `The image could not be processed: ${body.error}`
+          ? describeImageFailure(firstFilename, body.error)
           : 'The Job failed to process.'
         uiStatus.value = 'failed'
         return
@@ -114,6 +139,7 @@ export function useJobSubmission() {
     }
 
     uiStatus.value = 'submitting'
+    firstFilename = params.files[0]!.name
 
     const payloadProfiles = params.profiles.map((profile) => ({
       name: profile.name,

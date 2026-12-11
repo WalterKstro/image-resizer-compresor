@@ -5,7 +5,10 @@ import { FIT_MODE_OPTIONS } from '../utils/fitModeCopy'
 
 const model = defineModel<ProfileConfig>({ required: true })
 
-defineProps<{ disabled?: boolean }>()
+defineProps<{
+  disabled?: boolean
+  errors?: Partial<Record<'width' | 'height' | 'padColor', string>>
+}>()
 
 const uid = useId()
 
@@ -34,6 +37,17 @@ const padColor = field('padColor')
 const format = field('format')
 const compressionLevel = field('compressionLevel')
 
+// One 0–100 dial with two meanings (server/src/imageProcessing.ts): quality
+// for lossy formats, zlib effort for PNG. Name it for what it does.
+const dial = computed(() =>
+  format.value === 'png'
+    ? {
+        label: 'Compression effort',
+        hint: 'Higher = smaller file, slower. PNG is always lossless.',
+      }
+    : { label: 'Quality', hint: 'Higher = better image, larger file.' },
+)
+
 const fitHint = computed(() => FIT_MODE_OPTIONS.find((mode) => mode.value === fit.value)?.hint)
 </script>
 
@@ -45,8 +59,12 @@ const fitHint = computed(() => FIT_MODE_OPTIONS.find((mode) => mode.value === fi
       v-model="width"
       :min="1"
       :use-grouping="false"
+      :invalid="!!errors?.width"
       :disabled="disabled"
     />
+    <small v-if="errors?.width" class="field-error" data-testid="width-error">
+      {{ errors.width }}
+    </small>
   </div>
 
   <div class="field">
@@ -56,8 +74,12 @@ const fitHint = computed(() => FIT_MODE_OPTIONS.find((mode) => mode.value === fi
       v-model="height"
       :min="1"
       :use-grouping="false"
+      :invalid="!!errors?.height"
       :disabled="disabled"
     />
+    <small v-if="errors?.height" class="field-error" data-testid="height-error">
+      {{ errors.height }}
+    </small>
   </div>
 
   <div class="field">
@@ -80,8 +102,12 @@ const fitHint = computed(() => FIT_MODE_OPTIONS.find((mode) => mode.value === fi
       name="padColor"
       v-model="padColor"
       placeholder="#ffffff or transparent"
+      :invalid="!!errors?.padColor"
       :disabled="disabled"
     />
+    <small v-if="errors?.padColor" class="field-error" data-testid="pad-color-error">
+      {{ errors.padColor }}
+    </small>
   </div>
 
   <div class="field">
@@ -97,7 +123,7 @@ const fitHint = computed(() => FIT_MODE_OPTIONS.find((mode) => mode.value === fi
   </div>
 
   <div class="field">
-    <label :for="`${uid}-compression`">Compression level</label>
+    <label :for="`${uid}-compression`">{{ dial.label }}</label>
     <div class="slider-field">
       <Slider v-model="compressionLevel" :min="0" :max="100" :disabled="disabled" />
       <InputNumber
@@ -108,5 +134,6 @@ const fitHint = computed(() => FIT_MODE_OPTIONS.find((mode) => mode.value === fi
         :disabled="disabled"
       />
     </div>
+    <small>{{ dial.hint }}</small>
   </div>
 </template>

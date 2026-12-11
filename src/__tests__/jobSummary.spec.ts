@@ -46,6 +46,12 @@ describe('submitBlocker — why Process is disabled', () => {
     )
   })
 
+  it('rejects characters a filename can’t hold, naming them', () => {
+    expect(submitBlocker({ imageCount: 2, profileCount: 1, filenamePrefix: 'photos/event_' })).toBe(
+      'The filename prefix can’t contain / \\ : * ? " < > |',
+    )
+  })
+
   it('lets a complete Job through', () => {
     expect(submitBlocker({ imageCount: 2, profileCount: 1, filenamePrefix: 'event_' })).toBeNull()
   })

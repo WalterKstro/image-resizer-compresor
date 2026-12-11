@@ -163,6 +163,17 @@ describe('Job bar — before Process', () => {
     expect(preview).toContain('event_1.webp')
   })
 
+  it('flags an unusable prefix right under the field, as it is typed', async () => {
+    mountApp()
+
+    await wrapper.find('input[name="filenamePrefix"]').setValue('photos/event_')
+
+    const help = wrapper.find('#job-filename-prefix-help')
+    expect(help.text()).toBe('The filename prefix can’t contain / \\ : * ? " < > |')
+    expect(wrapper.find('input[name="filenamePrefix"]').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.find('[data-testid="filename-preview"]').exists()).toBe(false)
+  })
+
   it('shows a rejected Job next to Process, and clears it once the Job changes', async () => {
     seed('web')
     stubJobApi({}, { status: 400, body: { error: 'Too many images: the limit is 200.' } })
@@ -245,7 +256,7 @@ describe('Job bar — progress and Job Result', () => {
     await process()
 
     expect(bar().text()).toContain(
-      'The image could not be processed: Input buffer contains unsupported image format',
+      '“photo-1.png” couldn’t be read as an image. It may be damaged or not an image at all.',
     )
     expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled()
     expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(1)

@@ -22,7 +22,12 @@ describe('ProfileForm', () => {
     await wrapper.find('[data-testid="profile-form"]').trigger('submit.prevent')
 
     const submitted = wrapper.emitted('submit')?.[0]?.[0] as ProfileInput
-    expect(submitted).toMatchObject({ name: 'thumbnail', width: 1920, height: 1080, fit: 'contain' })
+    expect(submitted).toMatchObject({
+      name: 'thumbnail',
+      width: 1920,
+      height: 1080,
+      fit: 'contain',
+    })
   })
 
   it('pre-fills the fields from initialValue when editing', () => {
@@ -51,5 +56,57 @@ describe('ProfileForm', () => {
   it('renders the error message passed by the parent', () => {
     const wrapper = mount(ProfileForm, { props: { error: 'Profile name is required.' } })
     expect(wrapper.text()).toContain('Profile name is required.')
+  })
+})
+
+describe('ProfileForm — field errors', () => {
+  it('flags a missing name under the field, and clears it once a name is typed', async () => {
+    const wrapper = mount(ProfileForm)
+
+    await wrapper.find('[data-testid="profile-form"]').trigger('submit.prevent')
+
+    expect(wrapper.emitted('submit')).toBeUndefined()
+    const name = wrapper.find('input[name="name"]')
+    expect(name.attributes('aria-invalid')).toBe('true')
+    expect(wrapper.text()).toContain('Give the Profile a name.')
+
+    await name.setValue('thumbnail')
+    expect(wrapper.text()).not.toContain('Give the Profile a name.')
+  })
+
+  it('flags an empty width under the width field', async () => {
+    const wrapper = mount(ProfileForm, { props: { initialValue: SAVED } })
+
+    wrapper.findAllComponents({ name: 'InputNumber' })[0]!.vm.$emit('update:modelValue', null)
+    await wrapper.vm.$nextTick()
+    await wrapper.find('[data-testid="profile-form"]').trigger('submit.prevent')
+
+    expect(wrapper.emitted('submit')).toBeUndefined()
+    expect(wrapper.find('[data-testid="width-error"]').text()).toBe(
+      'Use a whole number of pixels, 1 or more.',
+    )
+  })
+
+  it('flags a Pad Colour that is neither hex nor transparent', async () => {
+    const wrapper = mount(ProfileForm, {
+      props: { initialValue: { ...SAVED, fit: 'pad', padColor: 'blue' } },
+    })
+
+    await wrapper.find('[data-testid="profile-form"]').trigger('submit.prevent')
+
+    expect(wrapper.emitted('submit')).toBeUndefined()
+    expect(wrapper.find('[data-testid="pad-color-error"]').text()).toBe(
+      'Use a hex colour like #ffffff, or transparent.',
+    )
+  })
+
+  it('hides the parent’s error once the form is edited again', async () => {
+    const wrapper = mount(ProfileForm, {
+      props: { initialValue: SAVED, error: 'A Profile named “banner” already exists.' },
+    })
+    expect(wrapper.text()).toContain('already exists')
+
+    await wrapper.find('input[name="name"]').setValue('banner 2')
+    expect(wrapper.text()).not.toContain('already exists')
   })
 })

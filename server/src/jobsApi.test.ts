@@ -38,6 +38,19 @@ describe('POST /api/jobs validation', () => {
     expect(response.status).toBe(400)
   })
 
+  it('rejects a filename prefix that would not be a plain filename, and says why', async () => {
+    for (const filenamePrefix of ['photos/event_', 'a\\b', 'what?', 'x:y']) {
+      const response = await fetch(`${baseUrl}/api/jobs`, {
+        method: 'POST',
+        body: buildJobForm({ filenamePrefix }),
+      })
+
+      expect(response.status).toBe(400)
+      const body = (await response.json()) as { error: string }
+      expect(body.error).toContain('can’t contain')
+    }
+  })
+
   it('accepts a bare filename prefix and appends the sequential number', async () => {
     const result = await submitAndAwaitResult(
       baseUrl,

@@ -25,5 +25,11 @@ export function profileBadges(config: ProfileConfig): ProfileBadges {
 export function profileDetails(config: ProfileConfig): string {
   const badges = profileBadges(config)
   const fit = config.fit === 'pad' ? `${badges.fit} ${config.padColor ?? '#ffffff'}` : badges.fit
-  return `${badges.dimensions} · ${fit} · ${badges.format} · quality ${config.compressionLevel}`
+  // The 0–100 dial is JPEG/WebP/AVIF quality, but PNG compression effort
+  // (server/src/imageProcessing.ts).
+  const dial =
+    config.format === 'png'
+      ? `lossless, effort ${config.compressionLevel}`
+      : `quality ${config.compressionLevel}`
+  return `${badges.dimensions} · ${fit} · ${badges.format} · ${dial}`
 }

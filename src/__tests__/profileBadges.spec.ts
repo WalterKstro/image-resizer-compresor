@@ -49,3 +49,11 @@ describe('profileDetails — the one-line description behind a Profile chip', ()
     )
   })
 })
+
+describe('profileDetails — PNG', () => {
+  it('calls the dial effort, not quality, since PNG is lossless', () => {
+    expect(profileDetails(source({ fit: 'contain', format: 'png', compressionLevel: 60 }))).toBe(
+      '≤1920×1080 · Contain · PNG · lossless, effort 60',
+    )
+  })
+})

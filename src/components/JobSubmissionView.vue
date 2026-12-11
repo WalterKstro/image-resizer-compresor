@@ -5,6 +5,7 @@ import ProfileChips from './ProfileChips.vue'
 import { useProfiles } from '../composables/useProfiles'
 import { useJobSubmission } from '../composables/useJobSubmission'
 import { useJobSelection } from '../composables/useJobSelection'
+import { filenamePrefixError } from '@shared/filenamePrefix'
 import { filenamePreviews, outputSummary, submitBlocker } from '../utils/jobSummary'
 
 // The Job screen: the light table (images) above, the Job bar below. The bar
@@ -29,6 +30,11 @@ const blocker = computed(() =>
     profileCount: selectedProfiles.value.length,
     filenamePrefix: filenamePrefix.value,
   }),
+)
+// An empty prefix is simply not typed yet; anything else that can't be used
+// is flagged under the field as it is typed.
+const prefixProblem = computed(() =>
+  filenamePrefix.value === '' ? null : filenamePrefixError(filenamePrefix.value),
 )
 const previews = computed(() =>
   filenamePreviews(filenamePrefix.value, files.value.length, selectedProfiles.value),
@@ -120,10 +126,15 @@ async function onSubmit() {
                 autocomplete="off"
                 spellcheck="false"
                 aria-describedby="job-filename-prefix-help"
+                :invalid="!!prefixProblem"
+                :aria-invalid="!!prefixProblem"
                 :disabled="isBusy"
               />
+              <small v-if="prefixProblem" id="job-filename-prefix-help" class="prefix-problem">
+                {{ prefixProblem }}
+              </small>
               <small
-                v-if="previews.length > 0"
+                v-else-if="previews.length > 0"
                 id="job-filename-prefix-help"
                 class="filename-preview"
                 data-testid="filename-preview"
@@ -285,6 +296,11 @@ async function onSubmit() {
   font-size: 0.75rem;
   color: var(--p-text-muted-color);
   white-space: nowrap;
+}
+
+.prefix-problem {
+  font-size: 0.8125rem;
+  color: var(--p-message-error-color, var(--p-red-500));
 }
 
 .bar-muted {
