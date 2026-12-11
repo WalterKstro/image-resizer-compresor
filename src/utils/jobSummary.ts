@@ -22,9 +22,19 @@ export function submitBlocker(job: {
   imageCount: number
   profileCount: number
   filenamePrefix: string
+  // Selected Profiles' names: each becomes a folder in the ZIP.
+  profileNames?: string[]
 }): string | null {
   if (job.imageCount === 0) return 'Add images to process.'
   if (job.profileCount === 0) return 'Select at least one Profile.'
+  const seen = new Set<string>()
+  for (const name of job.profileNames ?? []) {
+    const key = name.trim().toLowerCase()
+    if (seen.has(key)) {
+      return `Two selected Profiles are both called “${name.trim()}”. Rename one in Profiles.`
+    }
+    seen.add(key)
+  }
   return filenamePrefixError(job.filenamePrefix)
 }
 

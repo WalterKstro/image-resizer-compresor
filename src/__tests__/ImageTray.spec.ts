@@ -155,6 +155,12 @@ describe('ImageTray', () => {
     expect(wrapper.find('[data-testid="duplicates-skipped"]').exists()).toBe(false)
   })
 
+  it('numbers the images in the order their output files will be numbered', () => {
+    mountTray([png('b.png'), png('a.png'), new File([], 'IMG_1.HEIC', { type: '' })])
+
+    expect(wrapper.findAll('.thumb-seq').map((badge) => badge.text())).toEqual(['1', '2', '3'])
+  })
+
   it('marks every image of the Job just processed, and names each image', async () => {
     mountTray([png('a.png'), png('b.png')])
     await wrapper.setProps({ processed: true })

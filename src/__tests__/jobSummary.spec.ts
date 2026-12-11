@@ -52,6 +52,17 @@ describe('submitBlocker — why Process is disabled', () => {
     )
   })
 
+  it('stops two selected Profiles that would share a folder in the ZIP', () => {
+    expect(
+      submitBlocker({
+        imageCount: 2,
+        profileCount: 2,
+        filenamePrefix: 'event_',
+        profileNames: ['Web', ' web'],
+      }),
+    ).toBe('Two selected Profiles are both called “web”. Rename one in Profiles.')
+  })
+
   it('lets a complete Job through', () => {
     expect(submitBlocker({ imageCount: 2, profileCount: 1, filenamePrefix: 'event_' })).toBeNull()
   })

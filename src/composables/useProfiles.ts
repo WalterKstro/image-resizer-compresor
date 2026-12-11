@@ -86,8 +86,20 @@ export function useProfiles() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles.value))
   }
 
-  function validate(input: ProfileInput): string | null {
-    return profileNameError(input.name) ?? validateProfileConfig(input)
+  // Names become folders in the ZIP, and macOS/Windows treat "Web" and "web"
+  // as the same folder, so they must differ ignoring case and spaces.
+  function nameTaken(name: string, exceptId?: string): Profile | undefined {
+    const key = name.trim().toLowerCase()
+    return profiles.value.find(
+      (profile) => profile.id !== exceptId && profile.name.trim().toLowerCase() === key,
+    )
+  }
+
+  function validate(input: ProfileInput, exceptId?: string): string | null {
+    const problem = profileNameError(input.name) ?? validateProfileConfig(input)
+    if (problem) return problem
+    const twin = nameTaken(input.name, exceptId)
+    return twin ? `Another Profile is already called “${twin.name.trim()}”.` : null
   }
 
   function createProfile(input: ProfileInput): CreateResult {
@@ -102,7 +114,7 @@ export function useProfiles() {
   }
 
   function updateProfile(id: string, input: ProfileInput): MutationResult {
-    const validationError = validate(input)
+    const validationError = validate(input, id)
     if (validationError) {
       return { ok: false, error: validationError }
     }

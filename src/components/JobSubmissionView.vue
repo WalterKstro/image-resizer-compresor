@@ -44,6 +44,7 @@ const blocker = computed(() =>
     imageCount: files.value.length,
     profileCount: selectedProfiles.value.length,
     filenamePrefix: filenamePrefix.value,
+    profileNames: selectedProfiles.value.map((profile) => profile.name),
   }),
 )
 // An empty prefix is simply not typed yet; anything else that can't be used
@@ -110,7 +111,8 @@ const resultFolders = computed(() =>
 const jobKey = computed(() =>
   JSON.stringify([
     files.value.map((file) => [file.name, file.size, file.lastModified]),
-    [...selectedProfileIds.value].sort(),
+    // Settings too: editing a selected Profile makes it a different Job.
+    selectedProfiles.value.map((profile) => JSON.stringify(profile)).sort(),
     filenamePrefix.value,
   ]),
 )
@@ -245,6 +247,50 @@ async function onSubmit() {
           <ProfileChips v-model:selected-profile-ids="selectedProfileIds" :disabled="isBusy" />
         </div>
 
+        <div
+          v-if="isProcessed"
+          ref="resultEl"
+          class="job-result bar-result"
+          data-testid="job-result"
+        >
+          <i class="pi pi-check-circle job-result-icon" aria-hidden="true" />
+          <div class="job-result-text">
+            <strong class="job-result-title">{{ resultTitle }}</strong>
+            <span class="bar-muted">
+              <template v-if="resultContents">{{ resultContents }} · </template>{{ availability }}
+            </span>
+            <span
+              v-if="resultFolders"
+              class="job-result-folders"
+              data-testid="result-folders"
+              :title="resultFolders"
+              >{{ resultFolders }}</span
+            >
+            <span v-if="failureCount && failureCount > 0" class="job-result-warn">
+              {{ failureCount }} image/Profile
+              {{ failureCount === 1 ? 'combination' : 'combinations' }} failed — see _failures.txt
+              in the download.
+            </span>
+          </div>
+          <Button
+            v-if="downloadUrl"
+            type="button"
+            label="Download"
+            icon="pi pi-download"
+            @click="downloadAgain()"
+          />
+          <Button
+            type="button"
+            icon="pi pi-times"
+            severity="secondary"
+            text
+            rounded
+            size="small"
+            aria-label="Dismiss result"
+            @click="reset()"
+          />
+        </div>
+
         <div class="bar-row bar-main">
           <div class="bar-prefix">
             <label for="job-filename-prefix" class="bar-label">Filename prefix</label>
@@ -299,46 +345,6 @@ async function onSubmit() {
               </span>
             </div>
 
-            <div v-else-if="isProcessed" ref="resultEl" class="job-result" data-testid="job-result">
-              <i class="pi pi-check-circle job-result-icon" aria-hidden="true" />
-              <div class="job-result-text">
-                <strong class="job-result-title">{{ resultTitle }}</strong>
-                <span class="bar-muted">
-                  <template v-if="resultContents">{{ resultContents }} · </template
-                  >{{ availability }}
-                </span>
-                <span
-                  v-if="resultFolders"
-                  class="job-result-folders"
-                  data-testid="result-folders"
-                  :title="resultFolders"
-                  >{{ resultFolders }}</span
-                >
-                <span v-if="failureCount && failureCount > 0" class="job-result-warn">
-                  {{ failureCount }} image/Profile
-                  {{ failureCount === 1 ? 'combination' : 'combinations' }} failed — see
-                  _failures.txt in the download.
-                </span>
-              </div>
-              <Button
-                v-if="downloadUrl"
-                type="button"
-                label="Download"
-                icon="pi pi-download"
-                @click="downloadAgain()"
-              />
-              <Button
-                type="button"
-                icon="pi pi-times"
-                severity="secondary"
-                text
-                rounded
-                size="small"
-                aria-label="Dismiss result"
-                @click="reset()"
-              />
-            </div>
-
             <p v-else-if="error" class="job-error" role="alert">
               <i class="pi pi-exclamation-circle" aria-hidden="true" /> {{ error }}
             </p>
@@ -347,11 +353,10 @@ async function onSubmit() {
               <i class="pi pi-info-circle" aria-hidden="true" /> {{ notice }}
             </p>
 
-            <p v-else-if="summary && !blocker" class="job-summary" data-testid="job-summary">
-              {{ summary }}
-            </p>
-
-            <p v-else class="bar-muted" data-testid="job-hint">{{ statusHint }}</p>
+            <div v-else class="job-status-text">
+              <p v-if="summary" class="job-summary" data-testid="job-summary">{{ summary }}</p>
+              <p v-if="blocker" class="bar-muted" data-testid="job-hint">{{ statusHint }}</p>
+            </div>
           </div>
 
           <Button
@@ -499,8 +504,19 @@ async function onSubmit() {
   height: 0.5rem;
 }
 
-/* Job Result, in the bar where the Job was started: the download is the
-   primary action until the Job changes. */
+/* Job Result: its own full-width row in the bar, above the row where the
+   Job was started. The download is the primary action until the Job changes. */
+.job-status-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.15rem;
+}
+
+.job-status-text p {
+  margin: 0;
+}
+
 .job-result {
   display: flex;
   align-items: center;
@@ -510,6 +526,10 @@ async function onSubmit() {
   background: color-mix(in srgb, var(--p-primary-color) 10%, var(--p-content-background));
   text-align: left;
   min-width: 0;
+}
+
+.bar-result .job-result-text {
+  flex: 1;
 }
 
 .job-result-icon {
@@ -636,6 +656,10 @@ async function onSubmit() {
 
   .job-result-text {
     flex: 1;
+  }
+
+  .job-status-text {
+    align-items: flex-start;
   }
 }
 </style>

@@ -253,6 +253,7 @@ onBeforeUnmount(() => {
             <span class="thumb-card-ext">{{ thumb.extension }}</span>
             <span class="thumb-card-name">{{ thumb.file.name }}</span>
           </div>
+          <span class="thumb-seq" :title="`Output number ${index + 1}`">{{ index + 1 }}</span>
           <span v-if="thumb.src" class="thumb-caption">{{ thumb.file.name }}</span>
           <span v-if="processed" class="thumb-done" data-testid="thumb-done" aria-hidden="true">
             <i class="pi pi-check" />
@@ -384,6 +385,23 @@ onBeforeUnmount(() => {
   color: var(--p-text-muted-color);
 }
 
+/* The output files are numbered in this order (ADR-0005). */
+.thumb-seq {
+  position: absolute;
+  left: 0.375rem;
+  top: 0.375rem;
+  min-width: 1.375rem;
+  padding: 0.1rem 0.375rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--p-text-color);
+  background: color-mix(in srgb, var(--p-content-background) 85%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+}
+
 /* Processed: a check per image, not a dimmed (disabled-looking) table. */
 .thumb-done {
   position: absolute;
@@ -463,7 +481,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 0.625rem;
+  /* Room on top for the sequence number. */
+  padding: 2.125rem 0.625rem 0.625rem;
   border: 1px solid var(--p-content-border-color);
   border-radius: inherit;
 }

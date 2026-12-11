@@ -139,6 +139,19 @@ describe('Job bar — before Process', () => {
     expect(bar().text()).toContain('Type a filename prefix.')
   })
 
+  it('keeps showing what the Job will produce while something is still missing', async () => {
+    seed('web')
+    mountApp()
+
+    await fillJob({ images: 3, prefix: '' })
+
+    expect(wrapper.find('[data-testid="job-summary"]').text()).toBe(
+      '3 images × 1 Profile → 3 files · ZIP',
+    )
+    expect(wrapper.find('[data-testid="job-hint"]').text()).toBe('Type a filename prefix.')
+    expect(processButton().attributes('disabled')).toBeDefined()
+  })
+
   it('shows what the Job will produce and enables Process', async () => {
     seed('web')
     seed('thumb', { format: 'webp' })
@@ -276,6 +289,8 @@ describe('Job bar — progress and Job Result', () => {
     expect(download.classes()).not.toContain('p-button-outlined')
     expect(processButton().text()).toBe('Process again')
     expect(processButton().classes()).toContain('p-button-outlined')
+    // The multiplication stays next to Process; the result has its own row.
+    expect(wrapper.find('[data-testid="job-summary"]').exists()).toBe(true)
 
     vi.mocked(HTMLAnchorElement.prototype.click).mockClear()
     await download.trigger('click')
@@ -303,6 +318,21 @@ describe('Job bar — progress and Job Result', () => {
 
     await last.find('[aria-label="Dismiss result"]').trigger('click')
     expect(wrapper.find('[data-testid="last-result"]').exists()).toBe(false)
+  })
+
+  it('treats a Job as changed once a selected Profile’s settings change', async () => {
+    const web = seed('web')
+    stubJobApi({ status: 'completed', progress: { done: 2, total: 2 }, failureCount: 0 })
+    mountApp()
+    await fillJob()
+    await process()
+    expect(processButton().text()).toBe('Process again')
+
+    useProfiles().updateProfile(web.id, { ...web, width: 800 })
+    await flushPromises()
+
+    expect(processButton().text()).toBe('Process')
+    expect(wrapper.find('.image-tray').attributes('data-processed')).toBe('false')
   })
 
   it('says when the Job Result is no longer on the server, instead of offering it', async () => {

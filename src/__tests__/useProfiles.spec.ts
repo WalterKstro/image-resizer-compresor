@@ -52,6 +52,18 @@ describe('useProfiles', () => {
     },
   )
 
+  it('keeps names unique, ignoring case and surrounding spaces', () => {
+    const { createProfile, updateProfile } = useProfiles()
+    const web = createProfile(validInput({ name: 'Web' }))
+    const thumb = createProfile(validInput({ name: 'Thumb' }))
+    if (!web.ok || !thumb.ok) throw new Error('setup failed')
+
+    const twin = createProfile(validInput({ name: ' web ' }))
+    expect(twin).toEqual({ ok: false, error: 'Another Profile is already called “Web”.' })
+    expect(updateProfile(thumb.profile.id, validInput({ name: 'WEB' })).ok).toBe(false)
+    expect(updateProfile(web.profile.id, validInput({ name: 'web' })).ok).toBe(true)
+  })
+
   it('rejects an unknown Fit Mode', () => {
     const { createProfile, profiles } = useProfiles()
 
