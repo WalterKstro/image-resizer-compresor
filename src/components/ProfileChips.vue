@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useProfiles } from '../composables/useProfiles'
 import { useProfilesPanel } from '../composables/useProfilesPanel'
 import { profileBadges, profileDetails } from '../utils/profileBadges'
@@ -37,6 +37,32 @@ const chips = computed(() => {
     }))
 })
 
+// The chips are one Tab stop: arrows (and Home/End) move between them,
+// Space or Enter toggles. Tab goes on to the next control after the row.
+const root = ref<HTMLElement | null>(null)
+const activeIndex = ref(0)
+watch(
+  () => chips.value.length,
+  (count) => {
+    if (activeIndex.value >= count) activeIndex.value = Math.max(count - 1, 0)
+  },
+)
+
+const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
+
+async function onChipKeydown(event: KeyboardEvent, index: number) {
+  const count = chips.value.length
+  let next: number
+  if (event.key in STEP) next = (index + STEP[event.key]! + count) % count
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = count - 1
+  else return
+  event.preventDefault()
+  activeIndex.value = next
+  await nextTick()
+  root.value?.querySelectorAll<HTMLElement>('[data-testid="profile-chip"]')[next]?.focus()
+}
+
 function toggle(id: string) {
   if (props.disabled) return
   selectedProfileIds.value = selectedProfileIds.value.includes(id)
@@ -46,7 +72,7 @@ function toggle(id: string) {
 </script>
 
 <template>
-  <div class="profile-chips">
+  <div ref="root" class="profile-chips">
     <Button
       v-if="profiles.length === 0"
       type="button"
@@ -72,7 +98,7 @@ function toggle(id: string) {
       />
 
       <Button
-        v-for="chip in chips"
+        v-for="(chip, index) in chips"
         :key="chip.profile.id"
         v-tooltip.top="{ value: `${chip.profile.name} · ${chip.details}`, showDelay: 500 }"
         type="button"
@@ -84,6 +110,9 @@ function toggle(id: string) {
         :data-selected="chip.selected"
         :disabled="disabled"
         data-testid="profile-chip"
+        :tabindex="index === activeIndex ? 0 : -1"
+        @focus="activeIndex = index"
+        @keydown="onChipKeydown($event, index)"
         @click="toggle(chip.profile.id)"
       >
         <i :class="chip.selected ? 'pi pi-check-circle' : 'pi pi-circle'" aria-hidden="true" />

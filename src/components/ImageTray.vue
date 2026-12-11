@@ -102,6 +102,7 @@ function addFiles(incoming: Iterable<File>) {
     images.push(file)
   }
   duplicatesSkipped.value = skipped
+  if (images.length > 0) cleared.value = []
   if (images.length > 0) files.value = [...files.value, ...images]
 }
 
@@ -128,9 +129,19 @@ watch(
   },
 )
 
+// Clear all can be undone until new images arrive: no confirm dialog, but
+// a misclick on 50 images costs one click to fix.
+const cleared = ref<File[]>([])
+
 function clearAll() {
+  cleared.value = files.value
   files.value = []
   duplicatesSkipped.value = 0
+}
+
+function undoClear() {
+  files.value = cleared.value
+  cleared.value = []
 }
 
 // --- Window-wide drop target ---------------------------------------------------
@@ -189,6 +200,25 @@ onBeforeUnmount(() => {
       tabindex="-1"
       @change="onInputChange"
     />
+
+    <p
+      v-if="files.length === 0 && cleared.length > 0"
+      class="cleared-note"
+      role="status"
+      data-testid="cleared-note"
+    >
+      Cleared {{ cleared.length }} {{ cleared.length === 1 ? 'image' : 'images' }}.
+      <Button
+        label="Undo"
+        icon="pi pi-undo"
+        severity="secondary"
+        text
+        size="small"
+        data-testid="undo-clear"
+        :disabled="disabled"
+        @click="undoClear"
+      />
+    </p>
 
     <button
       v-if="files.length === 0"
@@ -435,6 +465,15 @@ onBeforeUnmount(() => {
 .thumb:hover .thumb-caption,
 .thumb:focus-within .thumb-caption {
   opacity: 1;
+}
+
+.cleared-note {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--p-text-muted-color);
 }
 
 .tray-note {

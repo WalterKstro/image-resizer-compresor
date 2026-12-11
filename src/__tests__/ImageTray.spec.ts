@@ -80,6 +80,28 @@ describe('ImageTray', () => {
     )
   })
 
+  it('lets Clear all be undone', async () => {
+    mountTray([png('a.png'), png('b.png'), png('c.png')])
+
+    await wrapper.find('[data-testid="clear-images"]').trigger('click')
+    expect(wrapper.find('[data-testid="cleared-note"]').text()).toContain('Cleared 3 images.')
+
+    await wrapper.find('[data-testid="undo-clear"]').trigger('click')
+    expect(
+      wrapper.findAll('[data-testid="image-thumb"]').map((t) => t.attributes('title')),
+    ).toEqual(['a.png', 'b.png', 'c.png'])
+    expect(wrapper.find('[data-testid="cleared-note"]').exists()).toBe(false)
+  })
+
+  it('forgets the cleared images once new ones are added', async () => {
+    mountTray([png('a.png')])
+    await wrapper.find('[data-testid="clear-images"]').trigger('click')
+
+    await chooseFiles([png('z.png')])
+
+    expect(wrapper.find('[data-testid="cleared-note"]').exists()).toBe(false)
+  })
+
   it('removes one image, or all of them', async () => {
     mountTray([png('a.png'), png('b.png'), png('c.png')])
 
