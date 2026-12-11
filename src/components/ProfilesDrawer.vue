@@ -89,7 +89,13 @@ function remove(profile: Profile) {
     position="right"
     :header="header"
     class="profiles-drawer"
-    :pt="{ root: { 'data-testid': 'profiles-drawer' } }"
+    :pt="{
+      root: {
+        'data-testid': 'profiles-drawer',
+        // Inline, because Aura's own drawer width is injected after our CSS.
+        style: { width: 'min(100vw, 26rem)' },
+      },
+    }"
   >
     <template v-if="panel.view.value === 'form'">
       <Button
@@ -237,11 +243,5 @@ function remove(profile: Profile) {
 .drawer-row-actions {
   display: flex;
   flex: none;
-}
-</style>
-
-<style>
-.profiles-drawer.p-drawer {
-  width: min(100vw, 26rem);
 }
 </style>

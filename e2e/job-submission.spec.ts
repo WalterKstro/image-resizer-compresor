@@ -40,19 +40,24 @@ test('creates a Profile, selects it, processes, and downloads the result', async
 
   await page.locator('input[name="filenamePrefix"]').fill('golden_path_')
   await expect(page.getByTestId('filename-preview')).toHaveText('→ golden_path_1.jpg')
-  await expect(page.getByTestId('job-summary')).toHaveText(
-    '2 images × 1 Profile → 2 files · ZIP',
-  )
+  await expect(page.getByTestId('job-summary')).toHaveText('2 images × 1 Profile → 2 files · ZIP')
 
   const downloadPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Process' }).click()
 
   // Wait for completion via the UI's own polling/progress display.
   const result = page.getByTestId('job-result')
-  await expect(result).toContainText('Done · 2 files · ZIP', { timeout: 20000 })
+  await expect(result).toContainText('golden_path.zip is ready', { timeout: 20000 })
+  await expect(result).toContainText('2 files · one folder per Profile: e2e-thumbnail')
   await expect(result.getByRole('button', { name: 'Download again' })).toBeVisible()
   await expect(result).toContainText('Available until')
-  await expect(page.getByTestId('image-thumb')).toHaveCount(0)
+  // The images stay, so another Profile is one chip away.
+  await expect(page.getByTestId('image-thumb')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Process again' })).toBeVisible()
+
+  // A reload finds the Job Result again.
+  await page.reload()
+  await expect(page.getByTestId('job-result')).toContainText('golden_path.zip is ready')
 
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe('golden_path.zip')
@@ -61,16 +66,18 @@ test('creates a Profile, selects it, processes, and downloads the result', async
   expect(statSync(savedPath!).size).toBeGreaterThan(0)
 })
 
-test('downloads the image itself, not a ZIP, when the Job is one image against one Profile', async ({ page }) => {
+test('downloads the image itself, not a ZIP, when the Job is one image against one Profile', async ({
+  page,
+}) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
   await page.reload()
 
   await createProfile(page, 'e2e-single')
 
-  await page.getByTestId('job-file-input').setInputFiles([
-    { name: 'photo.png', mimeType: 'image/png', buffer: PNG_1PX },
-  ])
+  await page
+    .getByTestId('job-file-input')
+    .setInputFiles([{ name: 'photo.png', mimeType: 'image/png', buffer: PNG_1PX }])
   await page.locator('input[name="filenamePrefix"]').fill('single_')
 
   const downloadPromise = page.waitForEvent('download')

@@ -45,7 +45,7 @@ Image thumbnails own the screen. A sticky bottom **Job bar** holds everything ab
 - **Limit:** inline warning past 200 images / 50 MB per image (server limits).
 - **No Profiles:** the bar shows "+ Create your first Profile".
 - **Processing:** the bar becomes "18 of 24 done" with progress; grid locked.
-- **Completed (decided):** loaded images are cleared and the screen returns to empty, while the bar keeps the result: "24 files · ZIP · 12 MB" + **Download again** (`GET /api/jobs/:jobId/download`, retained 1 h) + dismiss.
+- **Completed (revised 2026-12-11, after the second critique):** the images stay on the light table, dimmed and marked "processed" while the Job is unchanged; Process becomes "Process again". The Job Result leads the canvas: "event.zip is ready", "24 files · one folder per Profile: …", "Available until …" + **Download again** + dismiss. It survives a reload while the server keeps it (1 h). The first version cleared the images; that made adding a forgotten Profile cost a re-pick.
 - **Partial failures:** warning in the bar (`_failures.txt` in the ZIP).
 - **Error:** message in the bar, near Process, in plain language.
 

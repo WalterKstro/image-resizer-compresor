@@ -51,3 +51,12 @@ body {
 .slider-field .p-slider {
   flex: 1;
 }
+
+.slider-field .p-inputnumber {
+  flex: none;
+  width: 5.5rem;
+}
+
+.slider-field .p-inputnumber-input {
+  width: 100%;
+}

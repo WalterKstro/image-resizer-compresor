@@ -191,3 +191,101 @@ describe('useJobSubmission — the Job Result expires', () => {
     expect(job.resultExpired.value).toBe(true)
   })
 })
+
+describe('useJobSubmission — surviving a reload', () => {
+  const info = { fileCount: 1, kind: 'JPEG', filename: 'event_1.jpg', profileNames: ['web'] }
+  let anchorClick: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    localStorage.clear()
+    anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  function stubStatuses(...statuses: Array<Record<string, unknown> | 404>) {
+    let call = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') return Response.json({ jobId: 'job-9' }, { status: 202 })
+        const next = statuses[Math.min(call++, statuses.length - 1)]!
+        return next === 404
+          ? Response.json({ error: 'Job not found' }, { status: 404 })
+          : Response.json(next)
+      }),
+    )
+  }
+
+  async function submitAndFinish() {
+    const job = useJobSubmission()
+    await job.submit(
+      {
+        files: [new File([new Uint8Array([1])], 'a.png', { type: 'image/png' })],
+        profiles: [profile],
+        filenamePrefix: 'event_',
+      },
+      info,
+    )
+    await vi.waitFor(() => expect(job.uiStatus.value).toBe('completed'))
+    return job
+  }
+
+  it('brings back a finished Job Result, without downloading it again', async () => {
+    const expiresAt = new Date(Date.now() + 3_600_000).toISOString()
+    stubStatuses({
+      status: 'completed',
+      progress: { done: 1, total: 1 },
+      failureCount: 0,
+      expiresAt,
+    })
+    await submitAndFinish()
+    anchorClick.mockClear()
+
+    const reloaded = useJobSubmission()
+    await reloaded.resume()
+
+    expect(reloaded.uiStatus.value).toBe('completed')
+    expect(reloaded.resultInfo.value).toEqual(info)
+    expect(reloaded.downloadUrl.value).toBe('/api/jobs/job-9/download')
+    expect(reloaded.expiresAt.value?.toISOString()).toBe(expiresAt)
+    expect(anchorClick).not.toHaveBeenCalled()
+  })
+
+  it('keeps following a Job that was still processing', async () => {
+    localStorage.setItem('image-resizer:last-job', JSON.stringify({ jobId: 'job-9', info }))
+    stubStatuses(
+      { status: 'processing', progress: { done: 0, total: 1 } },
+      { status: 'completed', progress: { done: 1, total: 1 }, failureCount: 0 },
+    )
+
+    const reloaded = useJobSubmission()
+    await reloaded.resume()
+    expect(reloaded.uiStatus.value).toBe('processing')
+
+    await vi.waitFor(() => expect(reloaded.uiStatus.value).toBe('completed'), { timeout: 2500 })
+  })
+
+  it('forgets a Job the server no longer has', async () => {
+    localStorage.setItem('image-resizer:last-job', JSON.stringify({ jobId: 'job-9', info }))
+    stubStatuses(404)
+
+    const reloaded = useJobSubmission()
+    await reloaded.resume()
+
+    expect(reloaded.uiStatus.value).toBe('idle')
+    expect(localStorage.getItem('image-resizer:last-job')).toBeNull()
+  })
+
+  it('forgets the Job once its result is dismissed', async () => {
+    stubStatuses({ status: 'completed', progress: { done: 1, total: 1 }, failureCount: 0 })
+    const job = await submitAndFinish()
+
+    job.reset()
+
+    expect(localStorage.getItem('image-resizer:last-job')).toBeNull()
+  })
+})

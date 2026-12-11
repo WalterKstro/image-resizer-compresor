@@ -96,7 +96,12 @@ function onSubmit() {
 </script>
 
 <template>
-  <form data-testid="profile-form" @submit.prevent="onSubmit">
+  <form
+    data-testid="profile-form"
+    @submit.prevent="onSubmit"
+    @keydown.enter.meta.prevent="onSubmit"
+    @keydown.enter.ctrl.prevent="onSubmit"
+  >
     <div ref="nameField" class="field">
       <label :for="`${uid}-name`">Name</label>
       <InputText

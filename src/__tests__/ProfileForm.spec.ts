@@ -110,3 +110,15 @@ describe('ProfileForm — field errors', () => {
     expect(wrapper.text()).not.toContain('already exists')
   })
 })
+
+describe('ProfileForm — keyboard', () => {
+  it('saves with Cmd+Enter or Ctrl+Enter from any field', async () => {
+    const wrapper = mount(ProfileForm, { props: { initialValue: SAVED } })
+
+    await wrapper.find('input[name="name"]').trigger('keydown', { key: 'Enter', metaKey: true })
+    expect(wrapper.emitted('submit')).toHaveLength(1)
+
+    await wrapper.find('input[name="name"]').trigger('keydown', { key: 'Enter', ctrlKey: true })
+    expect(wrapper.emitted('submit')).toHaveLength(2)
+  })
+})

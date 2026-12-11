@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import App from '../App.vue'
 import { __resetProfilesForTests, useProfiles } from '../composables/useProfiles'
+import { useProfilesPanel } from '../composables/useProfilesPanel'
 import type { ProfileInput } from '../types/profile'
 
 function seed(name: string, overrides: Partial<ProfileInput> = {}) {
@@ -163,6 +164,24 @@ describe('Job bar — before Process', () => {
     expect(preview).toContain('event_1.webp')
   })
 
+  it('gives an example in the help text instead of a placeholder that looks typed', async () => {
+    seed('web', { format: 'webp' })
+    mountApp()
+    await chip('web').trigger('click')
+
+    const input = wrapper.find('input[name="filenamePrefix"]')
+    expect(input.attributes('placeholder')).toBeUndefined()
+    expect(wrapper.find('#job-filename-prefix-help').text()).toBe('e.g. event_ → event_1.webp')
+  })
+
+  it('does not repeat the prefix problem next to Process', async () => {
+    seed('web')
+    mountApp()
+    await fillJob({ prefix: 'a/b' })
+
+    expect(wrapper.find('[data-testid="job-hint"]').text()).toBe('Fix the filename prefix.')
+  })
+
   it('flags an unusable prefix right under the field, as it is typed', async () => {
     mountApp()
 
@@ -201,7 +220,7 @@ describe('Job bar — progress and Job Result', () => {
     expect(wrapper.find('[aria-label="Remove photo-1.png"]').exists()).toBe(false)
   })
 
-  it('clears the light table and keeps the Job Result downloadable until it expires', async () => {
+  it('keeps the images, dimmed, and puts the Job Result first', async () => {
     seed('web')
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
     stubJobApi({ status: 'completed', progress: { done: 2, total: 2 }, failureCount: 0, expiresAt })
@@ -210,10 +229,13 @@ describe('Job bar — progress and Job Result', () => {
 
     await process()
 
-    expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(0)
+    expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(2)
+    expect(wrapper.find('.image-tray').attributes('data-processed')).toBe('true')
     const result = wrapper.find('[data-testid="job-result"]')
-    expect(result.text()).toContain('2 files · ZIP')
+    expect(result.text()).toContain('event.zip is ready')
+    expect(result.text()).toContain('2 files · one folder per Profile: web')
     expect(result.text()).toContain('Available until')
+    expect(processButton().text()).toBe('Process again')
 
     vi.mocked(HTMLAnchorElement.prototype.click).mockClear()
     await result
@@ -222,8 +244,23 @@ describe('Job bar — progress and Job Result', () => {
       .trigger('click')
     await flushPromises()
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1)
+  })
 
-    await result.find('[aria-label="Dismiss result"]').trigger('click')
+  it('treats a changed Job as new, while the last result stays reachable', async () => {
+    seed('web')
+    seed('thumb')
+    stubJobApi({ status: 'completed', progress: { done: 2, total: 2 }, failureCount: 0 })
+    mountApp()
+    await fillJob()
+    await process()
+
+    await chip('thumb').trigger('click')
+
+    expect(processButton().text()).toBe('Process')
+    expect(wrapper.find('.image-tray').attributes('data-processed')).toBe('false')
+    expect(wrapper.find('[data-testid="job-result"]').exists()).toBe(true)
+
+    await wrapper.find('[aria-label="Dismiss result"]').trigger('click')
     expect(wrapper.find('[data-testid="job-result"]').exists()).toBe(false)
   })
 
@@ -252,7 +289,9 @@ describe('Job bar — progress and Job Result', () => {
 
     await process()
 
-    expect(wrapper.find('[data-testid="job-result"]').text()).toContain('1 file · WEBP')
+    const result = wrapper.find('[data-testid="job-result"]')
+    expect(result.text()).toContain('event_1.webp is ready')
+    expect(result.text()).toContain('1 file')
   })
 
   it('warns about partial failures', async () => {
@@ -305,6 +344,19 @@ describe('Job bar — keyboard', () => {
     await pressSubmitShortcut('metaKey')
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
     expect(vi.mocked(fetch).mock.calls[0]![1]?.method).toBe('POST')
+  })
+
+  it('leaves Cmd+Enter to the Profiles drawer while it is open', async () => {
+    seed('web')
+    stubJobApi({ status: 'processing', progress: { done: 0, total: 2 } })
+    mountApp()
+    await fillJob()
+
+    useProfilesPanel().openList()
+    await flushPromises()
+    await pressSubmitShortcut('metaKey')
+
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('does nothing while the Job is incomplete', async () => {

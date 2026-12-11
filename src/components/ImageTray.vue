@@ -6,7 +6,8 @@ import { canPreviewInBrowser, formatBytes } from '../utils/jobSummary'
 // through the picker or by dropping them anywhere on the window.
 
 const files = defineModel<File[]>('files', { required: true })
-const props = defineProps<{ disabled?: boolean }>()
+// `processed`: these images are exactly the Job that just finished.
+const props = defineProps<{ disabled?: boolean; processed?: boolean }>()
 
 // Server defaults (server/src/config.ts). An operator may raise them, so
 // these only warn; the server has the final word.
@@ -143,7 +144,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="image-tray" :data-dragging="isDragging" :data-empty="files.length === 0">
+  <section
+    class="image-tray"
+    :data-dragging="isDragging"
+    :data-empty="files.length === 0"
+    :data-processed="!!processed"
+  >
     <input
       ref="input"
       class="visually-hidden"
@@ -173,7 +179,9 @@ onBeforeUnmount(() => {
 
     <template v-else>
       <div class="tray-toolbar">
-        <span class="tray-count">{{ countLabel }}</span>
+        <span class="tray-count">
+          {{ countLabel }}<span v-if="processed" class="tray-processed"> · processed</span>
+        </span>
         <Button
           v-if="!disabled"
           label="Clear all"
@@ -327,6 +335,20 @@ onBeforeUnmount(() => {
 .tray-count {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.tray-processed {
+  font-weight: 400;
+  color: var(--p-text-muted-color);
+}
+
+.image-tray[data-processed='true'] .thumb:not(.thumb-add) {
+  opacity: 0.55;
+  transition: opacity 0.2s ease-out;
+}
+
+.image-tray[data-processed='true'] .thumb:hover {
+  opacity: 1;
 }
 
 .tray-warning {

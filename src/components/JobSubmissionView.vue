@@ -5,7 +5,8 @@ import ProfileChips from './ProfileChips.vue'
 import { useProfiles } from '../composables/useProfiles'
 import { useJobSubmission } from '../composables/useJobSubmission'
 import { useJobSelection } from '../composables/useJobSelection'
-import { filenamePrefixError } from '@shared/filenamePrefix'
+import { useProfilesPanel } from '../composables/useProfilesPanel'
+import { filenamePrefixError, renderFilename, renderZipFilename } from '@shared/filenamePrefix'
 import { filenamePreviews, outputSummary, submitBlocker } from '../utils/jobSummary'
 
 // The Job screen: the light table (images) above, the Job bar below. The bar
@@ -20,7 +21,9 @@ const {
   downloadUrl,
   expiresAt,
   resultExpired,
+  resultInfo,
   downloadAgain,
+  resume,
   submit,
   reset,
 } = useJobSubmission()
@@ -51,6 +54,18 @@ const previews = computed(() =>
   filenamePreviews(filenamePrefix.value, files.value.length, selectedProfiles.value),
 )
 
+// Shown while the prefix is empty: what a prefix does, in this Job's terms.
+const prefixExample = computed(() => {
+  const [first] = filenamePreviews('event_', files.value.length, selectedProfiles.value)
+  return `e.g. event_ → ${first}`
+})
+
+// Next to Process the reason stays short when the prefix field already
+// explains the problem.
+const statusHint = computed(() =>
+  blocker.value && prefixProblem.value ? 'Fix the filename prefix.' : blocker.value,
+)
+
 const progressPercent = computed(() =>
   progress.value && progress.value.total > 0
     ? Math.round((progress.value.done / progress.value.total) * 100)
@@ -58,15 +73,40 @@ const progressPercent = computed(() =>
 )
 
 // --- Job Result ---------------------------------------------------------------
-// What the submitted Job produces, captured at submit time: the light table
-// is cleared once the Job completes, but the bar still describes its result.
+// The finished Job leads the canvas: its file, what is in it, and how long it
+// stays downloadable. The images stay on the light table, dimmed while the
+// Job is unchanged, so another Profile is one chip away (PRODUCT.md: repeat
+// use beats first use).
 
-const submittedJob = ref<{ fileCount: number; kind: string } | null>(null)
+const resultTitle = computed(() =>
+  resultInfo.value ? `${resultInfo.value.filename} is ready` : 'Your Job is done',
+)
 
-const resultLabel = computed(() => {
-  if (!submittedJob.value) return ''
-  const { fileCount, kind } = submittedJob.value
-  return `${fileCount} ${fileCount === 1 ? 'file' : 'files'} · ${kind}`
+const resultContents = computed(() => {
+  const info = resultInfo.value
+  if (!info) return ''
+  const files = `${info.fileCount} ${info.fileCount === 1 ? 'file' : 'files'}`
+  return info.kind === 'ZIP'
+    ? `${files} · one folder per Profile: ${info.profileNames.join(', ')}`
+    : files
+})
+
+// The Job's inputs, to tell "the Job just processed" from "a changed Job".
+const jobKey = computed(() =>
+  JSON.stringify([
+    files.value.map((file) => [file.name, file.size, file.lastModified]),
+    [...selectedProfileIds.value].sort(),
+    filenamePrefix.value,
+  ]),
+)
+const processedKey = ref<string | null>(null)
+const isProcessed = computed(
+  () => uiStatus.value === 'completed' && processedKey.value === jobKey.value,
+)
+
+const processLabel = computed(() => {
+  if (uiStatus.value === 'processing') return 'Processing…'
+  return isProcessed.value ? 'Process again' : 'Process'
 })
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
@@ -76,22 +116,21 @@ const availability = computed(() => {
   return 'The download should have started.'
 })
 
-watch(uiStatus, (status) => {
-  if (status === 'completed') files.value = []
-})
-
 // A rejected or failed Job's message is stale as soon as the Job changes; a
-// finished Job's result stays until new images arrive or it is dismissed.
-watch([selectedProfileIds, filenamePrefix], () => {
+// finished Job's result stays until it is dismissed or the next Job starts.
+watch([files, selectedProfileIds, filenamePrefix], () => {
   if (error.value) reset()
 })
 
-watch(files, (current) => {
-  if (error.value || (uiStatus.value === 'completed' && current.length > 0)) reset()
-})
+// After a reload, pick up the last Job's result (or progress) again.
+onMounted(() => void resume())
 
-// Cmd+Enter (macOS) or Ctrl+Enter processes the Job from anywhere on the page.
+// Cmd+Enter (macOS) or Ctrl+Enter processes the Job from anywhere on the page,
+// except while the Profiles drawer is open: there it saves the Profile form.
+const panel = useProfilesPanel()
+
 function onKeydown(event: KeyboardEvent) {
+  if (panel.isOpen.value) return
   if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
     event.preventDefault()
     void onSubmit()
@@ -106,23 +145,63 @@ const shortcutHint = isMac ? '⌘ Enter' : 'Ctrl Enter'
 
 async function onSubmit() {
   if (blocker.value || isBusy.value) return
-  const fileCount = files.value.length * selectedProfiles.value.length
-  submittedJob.value = {
-    fileCount,
-    kind: fileCount === 1 ? selectedProfiles.value[0]!.format.toUpperCase() : 'ZIP',
-  }
-  await submit({
-    files: files.value,
-    profiles: selectedProfiles.value,
-    filenamePrefix: filenamePrefix.value,
-  })
+  const profilesForJob = selectedProfiles.value
+  const fileCount = files.value.length * profilesForJob.length
+  const single = fileCount === 1 ? profilesForJob[0]! : null
+  processedKey.value = jobKey.value
+  await submit(
+    { files: files.value, profiles: profilesForJob, filenamePrefix: filenamePrefix.value },
+    {
+      fileCount,
+      kind: single ? single.format.toUpperCase() : 'ZIP',
+      // Named as the server names it (server/src/filenamePrefix.ts).
+      filename: single
+        ? renderFilename(filenamePrefix.value, 1, 1, single.format)
+        : renderZipFilename(filenamePrefix.value),
+      profileNames: profilesForJob.map((profile) => profile.name.trim()),
+    },
+  )
 }
 </script>
 
 <template>
   <form class="job" @submit.prevent="onSubmit">
     <main class="job-canvas">
-      <ImageTray v-model:files="files" :disabled="isBusy" />
+      <section v-if="uiStatus === 'completed'" class="job-result" data-testid="job-result">
+        <i class="pi pi-check-circle job-result-icon" aria-hidden="true" />
+        <div class="job-result-text">
+          <h2 class="job-result-title">{{ resultTitle }}</h2>
+          <p v-if="resultContents" class="job-result-contents">{{ resultContents }}</p>
+          <p v-if="failureCount && failureCount > 0" class="job-result-warn">
+            {{ failureCount }} image/Profile
+            {{ failureCount === 1 ? 'combination' : 'combinations' }} failed — see _failures.txt in
+            the download.
+          </p>
+          <p class="bar-muted">{{ availability }}</p>
+        </div>
+        <div class="job-result-actions">
+          <Button
+            v-if="downloadUrl"
+            type="button"
+            label="Download again"
+            icon="pi pi-download"
+            severity="secondary"
+            outlined
+            @click="downloadAgain()"
+          />
+          <Button
+            type="button"
+            icon="pi pi-times"
+            severity="secondary"
+            text
+            rounded
+            aria-label="Dismiss result"
+            @click="reset()"
+          />
+        </div>
+      </section>
+
+      <ImageTray v-model:files="files" :disabled="isBusy" :processed="isProcessed" />
     </main>
 
     <footer class="job-bar" data-testid="job-bar">
@@ -140,7 +219,6 @@ async function onSubmit() {
                 id="job-filename-prefix"
                 name="filenamePrefix"
                 v-model="filenamePrefix"
-                placeholder="event_"
                 autocomplete="off"
                 spellcheck="false"
                 aria-describedby="job-filename-prefix-help"
@@ -160,47 +238,13 @@ async function onSubmit() {
                 → {{ previews.join(' · ') }}
               </small>
               <small v-else id="job-filename-prefix-help" class="bar-muted">
-                A number is appended automatically.
+                {{ prefixExample }}
               </small>
             </div>
           </div>
 
           <div class="bar-status" aria-live="polite">
-            <div v-if="uiStatus === 'completed'" class="job-result" data-testid="job-result">
-              <i class="pi pi-check-circle job-result-icon" aria-hidden="true" />
-              <div class="job-result-text">
-                <strong>Done · {{ resultLabel }}</strong>
-                <span v-if="failureCount && failureCount > 0" class="job-result-warn">
-                  {{ failureCount }} image/Profile
-                  {{ failureCount === 1 ? 'combination' : 'combinations' }} failed — see
-                  _failures.txt in the download.
-                </span>
-                <span class="bar-muted">{{ availability }}</span>
-              </div>
-              <Button
-                v-if="downloadUrl"
-                type="button"
-                class="download-again"
-                label="Download again"
-                icon="pi pi-download"
-                severity="secondary"
-                outlined
-                size="small"
-                @click="downloadAgain()"
-              />
-              <Button
-                type="button"
-                icon="pi pi-times"
-                severity="secondary"
-                text
-                rounded
-                size="small"
-                aria-label="Dismiss result"
-                @click="reset()"
-              />
-            </div>
-
-            <div v-else-if="isBusy" class="job-progress">
+            <div v-if="isBusy" class="job-progress">
               <ProgressBar
                 :value="progress ? progressPercent : undefined"
                 :mode="progress ? 'determinate' : 'indeterminate'"
@@ -219,13 +263,13 @@ async function onSubmit() {
               {{ summary }}
             </p>
 
-            <p v-else class="bar-muted" data-testid="job-hint">{{ blocker }}</p>
+            <p v-else class="bar-muted" data-testid="job-hint">{{ statusHint }}</p>
           </div>
 
           <Button
             type="submit"
             class="process-button"
-            :label="uiStatus === 'processing' ? 'Processing…' : 'Process'"
+            :label="processLabel"
             :loading="isBusy"
             :disabled="!!blocker || isBusy"
             aria-keyshortcuts="Meta+Enter Control+Enter"
@@ -361,33 +405,54 @@ async function onSubmit() {
   height: 0.5rem;
 }
 
+/* Job Result: the focal point of the canvas once a Job is done. */
 .job-result {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  text-align: left;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid color-mix(in srgb, var(--p-primary-color) 35%, var(--p-content-border-color));
+  border-radius: var(--p-content-border-radius, 6px);
+  background: color-mix(in srgb, var(--p-primary-color) 7%, var(--p-content-background));
 }
 
 .job-result-icon {
-  font-size: 1.375rem;
+  font-size: 1.75rem;
   color: var(--p-primary-color);
+  margin-top: 0.15rem;
 }
 
 .job-result-text {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: 0.25rem;
+}
+
+.job-result-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.job-result-contents {
+  margin: 0;
 }
 
 .job-result-warn {
+  margin: 0;
   font-size: 0.875rem;
   color: var(--p-message-warn-color, var(--p-text-color));
 }
 
-.download-again {
-  flex: none;
-  text-decoration: none;
-  white-space: nowrap;
+.job-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
 }
 
 .process-button {
@@ -426,6 +491,14 @@ async function onSubmit() {
   }
 
   .process-button {
+    width: 100%;
+  }
+
+  .job-result {
+    flex-wrap: wrap;
+  }
+
+  .job-result-actions {
     width: 100%;
   }
 }
