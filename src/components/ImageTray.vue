@@ -275,7 +275,7 @@ onBeforeUnmount(() => {
   font: inherit;
   color: var(--p-text-color);
   background: var(--p-content-background);
-  border: 1.5px dashed var(--p-content-border-color);
+  border: 1.5px dashed color-mix(in srgb, var(--p-text-muted-color) 45%, transparent);
   border-radius: var(--p-content-border-radius, 6px);
   cursor: pointer;
   transition:
@@ -418,7 +418,7 @@ onBeforeUnmount(() => {
   font-size: 1.25rem;
   color: var(--p-text-muted-color);
   background: none;
-  border: 1.5px dashed var(--p-content-border-color);
+  border: 1.5px dashed color-mix(in srgb, var(--p-text-muted-color) 45%, transparent);
   border-radius: inherit;
   cursor: pointer;
   transition:

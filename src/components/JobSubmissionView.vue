@@ -153,6 +153,7 @@ async function onSubmit() {
                 as="a"
                 :href="downloadUrl"
                 download
+                class="download-again"
                 label="Download again"
                 icon="pi pi-download"
                 severity="secondary"
@@ -350,12 +351,23 @@ async function onSubmit() {
   color: var(--p-message-warn-color, var(--p-text-color));
 }
 
+.download-again {
+  flex: none;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
 .process-button {
   flex: none;
   min-width: 8rem;
 }
 
 @media (max-width: 52rem) {
+  /* On a phone a pinned bar would cover half the light table. */
+  .job-bar {
+    position: static;
+  }
+
   .bar-row,
   .bar-main,
   .bar-prefix {
