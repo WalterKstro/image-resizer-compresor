@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ImageTray from './ImageTray.vue'
 import ProfileChips from './ProfileChips.vue'
 import { useProfiles } from '../composables/useProfiles'
@@ -65,6 +65,20 @@ watch([selectedProfileIds, filenamePrefix], () => {
 watch(files, (current) => {
   if (error.value || (uiStatus.value === 'completed' && current.length > 0)) reset()
 })
+
+// Cmd+Enter (macOS) or Ctrl+Enter processes the Job from anywhere on the page.
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+    event.preventDefault()
+    void onSubmit()
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+const shortcutHint = isMac ? '⌘ Enter' : 'Ctrl Enter'
 
 async function onSubmit() {
   if (blocker.value || isBusy.value) return
@@ -185,6 +199,8 @@ async function onSubmit() {
             :label="uiStatus === 'processing' ? 'Processing…' : 'Process'"
             :loading="isBusy"
             :disabled="!!blocker || isBusy"
+            aria-keyshortcuts="Meta+Enter Control+Enter"
+            v-tooltip.top="blocker || isBusy ? null : shortcutHint"
           />
         </div>
       </div>

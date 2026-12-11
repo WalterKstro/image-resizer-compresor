@@ -251,3 +251,34 @@ describe('Job bar — progress and Job Result', () => {
     expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(1)
   })
 })
+
+describe('Job bar — keyboard', () => {
+  function pressSubmitShortcut(modifier: 'metaKey' | 'ctrlKey') {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', [modifier]: true }))
+    return flushPromises()
+  }
+
+  it('processes the Job with Cmd+Enter or Ctrl+Enter', async () => {
+    seed('web')
+    stubJobApi({ status: 'processing', progress: { done: 0, total: 2 } })
+    mountApp()
+    await fillJob()
+
+    expect(processButton().attributes('aria-keyshortcuts')).toBe('Meta+Enter Control+Enter')
+
+    await pressSubmitShortcut('metaKey')
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+    expect(vi.mocked(fetch).mock.calls[0]![1]?.method).toBe('POST')
+  })
+
+  it('does nothing while the Job is incomplete', async () => {
+    seed('web')
+    stubJobApi({})
+    mountApp()
+    await addImages(1)
+
+    await pressSubmitShortcut('ctrlKey')
+
+    expect(fetch).not.toHaveBeenCalled()
+  })
+})
