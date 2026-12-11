@@ -12,7 +12,18 @@ import { filenamePreviews, outputSummary, submitBlocker } from '../utils/jobSumm
 // shows what the Job will produce, then its progress, then its Job Result.
 
 const { profiles } = useProfiles()
-const { uiStatus, error, progress, failureCount, downloadUrl, submit, reset } = useJobSubmission()
+const {
+  uiStatus,
+  error,
+  progress,
+  failureCount,
+  downloadUrl,
+  expiresAt,
+  resultExpired,
+  downloadAgain,
+  submit,
+  reset,
+} = useJobSubmission()
 
 const files = ref<File[]>([])
 const { selectedProfileIds, filenamePrefix } = useJobSelection()
@@ -56,6 +67,13 @@ const resultLabel = computed(() => {
   if (!submittedJob.value) return ''
   const { fileCount, kind } = submittedJob.value
   return `${fileCount} ${fileCount === 1 ? 'file' : 'files'} · ${kind}`
+})
+
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const availability = computed(() => {
+  if (resultExpired.value) return 'No longer on the server. Process the images again to get it.'
+  if (expiresAt.value) return `Available until ${timeFormat.format(expiresAt.value)}.`
+  return 'The download should have started.'
 })
 
 watch(uiStatus, (status) => {
@@ -157,19 +175,18 @@ async function onSubmit() {
                   {{ failureCount === 1 ? 'combination' : 'combinations' }} failed — see
                   _failures.txt in the download.
                 </span>
-                <span v-else class="bar-muted">The download should have started.</span>
+                <span class="bar-muted">{{ availability }}</span>
               </div>
               <Button
                 v-if="downloadUrl"
-                as="a"
-                :href="downloadUrl"
-                download
+                type="button"
                 class="download-again"
                 label="Download again"
                 icon="pi pi-download"
                 severity="secondary"
                 outlined
                 size="small"
+                @click="downloadAgain()"
               />
               <Button
                 type="button"

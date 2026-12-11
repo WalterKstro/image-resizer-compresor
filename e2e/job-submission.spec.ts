@@ -50,7 +50,8 @@ test('creates a Profile, selects it, processes, and downloads the result', async
   // Wait for completion via the UI's own polling/progress display.
   const result = page.getByTestId('job-result')
   await expect(result).toContainText('Done · 2 files · ZIP', { timeout: 20000 })
-  await expect(result.getByRole('link', { name: 'Download again' })).toBeVisible()
+  await expect(result.getByRole('button', { name: 'Download again' })).toBeVisible()
+  await expect(result).toContainText('Available until')
   await expect(page.getByTestId('image-thumb')).toHaveCount(0)
 
   const download = await downloadPromise

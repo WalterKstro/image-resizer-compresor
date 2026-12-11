@@ -22,6 +22,8 @@ export interface Job {
   failureCount?: number
   // Why the Job failed, when there is a reason worth showing the user.
   error?: string
+  // When a finished Job (and its Job Result) is dropped, as an ISO timestamp.
+  expiresAt?: string
 }
 
 // Retention is decided when the Job is born, so it rides along on the record
@@ -77,6 +79,7 @@ export function failJob(id: string, error?: string): void {
 }
 
 function scheduleCleanup(job: JobRecord): void {
+  job.expiresAt = new Date(Date.now() + job.retentionMs).toISOString()
   const timer = setTimeout(() => jobs.delete(job.id), job.retentionMs)
   timer.unref()
 }

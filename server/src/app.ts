@@ -90,7 +90,13 @@ export function createApp(options: CreateAppOptions = {}): Express {
       res.status(404).json({ error: 'Job not found' })
       return
     }
-    res.json({ status: job.status, progress: job.progress, failureCount: job.failureCount, error: job.error })
+    res.json({
+      status: job.status,
+      progress: job.progress,
+      failureCount: job.failureCount,
+      error: job.error,
+      expiresAt: job.expiresAt,
+    })
   })
 
   app.get('/api/jobs/:jobId/download', (req, res) => {

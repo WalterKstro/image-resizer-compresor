@@ -56,3 +56,28 @@ describe('ProfileFields — what the 0–100 dial means', () => {
     expect(wrapper.text()).toContain('Higher = smaller file, slower. PNG is always lossless.')
   })
 })
+
+describe('ProfileFields — choosing quickly', () => {
+  it('shows all four Fit Modes at once and switches with one click', async () => {
+    const wrapper = mountFields()
+
+    const options = wrapper.find('[data-testid="fit-mode"]').findAll('button')
+    expect(options.map((o) => o.text())).toEqual(['Contain', 'Cover', 'Pad', 'Stretch'])
+
+    await options[1]!.trigger('click')
+    expect((last(wrapper.emitted('update:modelValue')!)[0] as ProfileConfig).fit).toBe('cover')
+  })
+
+  it('offers a colour swatch for the Pad Colour that writes a hex value', async () => {
+    const wrapper = mountFields({ ...emptyProfileConfig(), fit: 'pad', padColor: '#ffffff' })
+
+    const picker = wrapper.findComponent({ name: 'ColorPicker' })
+    expect(picker.exists()).toBe(true)
+    picker.vm.$emit('update:modelValue', '1a2b3c')
+    await wrapper.vm.$nextTick()
+
+    expect((last(wrapper.emitted('update:modelValue')!)[0] as ProfileConfig).padColor).toBe(
+      '#1a2b3c',
+    )
+  })
+})

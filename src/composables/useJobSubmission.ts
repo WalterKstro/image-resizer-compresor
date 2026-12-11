@@ -19,6 +19,8 @@ interface JobStatusResponse {
   failureCount?: number
   // Set when a one-image, one-Profile Job's image could not be processed.
   error?: string
+  // When the finished Job and its Job Result are dropped (ISO timestamp).
+  expiresAt?: string
 }
 
 // The processing config sent to the server: the ProfileConfig slice (no
@@ -59,10 +61,48 @@ export function useJobSubmission() {
   const jobId = ref<string | null>(null)
 
   // The Job Result stays on the server for its retention window (ADR-0009),
-  // so a finished Job can be downloaded again from here.
+  // so a finished Job can be downloaded again from here until it expires.
+  const expiresAt = ref<Date | null>(null)
+  const resultExpired = ref(false)
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined
+
   const downloadUrl = computed(() =>
-    uiStatus.value === 'completed' && jobId.value ? downloadUrlFor(jobId.value) : null,
+    uiStatus.value === 'completed' && jobId.value && !resultExpired.value
+      ? downloadUrlFor(jobId.value)
+      : null,
   )
+
+  function watchExpiry(iso: string | undefined) {
+    clearTimeout(expiryTimer)
+    const at = iso ? new Date(iso) : null
+    expiresAt.value = at && !Number.isNaN(at.getTime()) ? at : null
+    if (!expiresAt.value) return
+    // setTimeout overflows past ~24.8 days; retention is far shorter.
+    const delay = Math.min(expiresAt.value.getTime() - Date.now(), 2 ** 31 - 1)
+    expiryTimer = setTimeout(
+      () => {
+        resultExpired.value = true
+      },
+      Math.max(delay, 0),
+    )
+  }
+
+  // The server may also have dropped the Job early (a restart), so check
+  // before sending the browser to a download that would fail.
+  async function downloadAgain(): Promise<void> {
+    if (!downloadUrl.value || !jobId.value) return
+    const id = jobId.value
+    try {
+      const response = await fetch(`/api/jobs/${id}`)
+      if (response.status === 404) {
+        resultExpired.value = true
+        return
+      }
+    } catch {
+      // Offline: let the browser try and report the failure itself.
+    }
+    triggerDownload(id)
+  }
 
   // The single image of a one-image Job, so a failure can name it.
   let firstFilename = ''
@@ -70,6 +110,7 @@ export function useJobSubmission() {
   let cancelled = false
   onUnmounted(() => {
     cancelled = true
+    clearTimeout(expiryTimer)
   })
 
   function reset(): void {
@@ -78,6 +119,9 @@ export function useJobSubmission() {
     progress.value = null
     failureCount.value = null
     jobId.value = null
+    clearTimeout(expiryTimer)
+    expiresAt.value = null
+    resultExpired.value = false
   }
 
   async function poll(id: string): Promise<void> {
@@ -102,6 +146,7 @@ export function useJobSubmission() {
 
       if (body.status === 'completed') {
         failureCount.value = body.failureCount ?? 0
+        watchExpiry(body.expiresAt)
         uiStatus.value = 'completed'
         triggerDownload(id)
         return
@@ -175,5 +220,17 @@ export function useJobSubmission() {
     void poll(body.jobId)
   }
 
-  return { uiStatus, error, progress, failureCount, jobId, downloadUrl, submit, reset }
+  return {
+    uiStatus,
+    error,
+    progress,
+    failureCount,
+    jobId,
+    downloadUrl,
+    expiresAt,
+    resultExpired,
+    downloadAgain,
+    submit,
+    reset,
+  }
 }

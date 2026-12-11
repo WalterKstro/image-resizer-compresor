@@ -201,9 +201,10 @@ describe('Job bar — progress and Job Result', () => {
     expect(wrapper.find('[aria-label="Remove photo-1.png"]').exists()).toBe(false)
   })
 
-  it('clears the light table and keeps the Job Result downloadable', async () => {
+  it('clears the light table and keeps the Job Result downloadable until it expires', async () => {
     seed('web')
-    stubJobApi({ status: 'completed', progress: { done: 2, total: 2 }, failureCount: 0 })
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    stubJobApi({ status: 'completed', progress: { done: 2, total: 2 }, failureCount: 0, expiresAt })
     mountApp()
     await fillJob()
 
@@ -212,11 +213,35 @@ describe('Job bar — progress and Job Result', () => {
     expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(0)
     const result = wrapper.find('[data-testid="job-result"]')
     expect(result.text()).toContain('2 files · ZIP')
-    const again = result.findAll('a').find((a) => a.text().includes('Download again'))!
-    expect(again.attributes('href')).toBe('/api/jobs/job-1/download')
+    expect(result.text()).toContain('Available until')
+
+    vi.mocked(HTMLAnchorElement.prototype.click).mockClear()
+    await result
+      .findAll('button')
+      .find((b) => b.text().includes('Download again'))!
+      .trigger('click')
+    await flushPromises()
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1)
 
     await result.find('[aria-label="Dismiss result"]').trigger('click')
     expect(wrapper.find('[data-testid="job-result"]').exists()).toBe(false)
+  })
+
+  it('says when the Job Result is no longer on the server, instead of offering it', async () => {
+    seed('web')
+    const expiresAt = new Date(Date.now() - 1000).toISOString()
+    stubJobApi({ status: 'completed', progress: { done: 2, total: 2 }, failureCount: 0, expiresAt })
+    mountApp()
+    await fillJob()
+
+    await process()
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="job-result"]').text()).toContain(
+        'No longer on the server. Process the images again to get it.',
+      ),
+    )
+    const result = wrapper.find('[data-testid="job-result"]')
+    expect(result.findAll('button').some((b) => b.text().includes('Download again'))).toBe(false)
   })
 
   it('names the single output image when the Job is one image against one Profile', async () => {

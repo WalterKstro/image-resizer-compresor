@@ -129,3 +129,65 @@ describe('useJobSubmission — when the Job goes wrong', () => {
     expect(job.error.value).toBe('“huge.png” couldn’t be processed: out of memory')
   })
 })
+
+describe('useJobSubmission — the Job Result expires', () => {
+  let anchorClick: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  async function submitOne() {
+    const job = useJobSubmission()
+    await job.submit({
+      files: [new File([new Uint8Array([1])], 'a.png', { type: 'image/png' })],
+      profiles: [profile],
+      filenamePrefix: 'event_',
+    })
+    await vi.waitFor(() => expect(job.uiStatus.value).toBe('completed'))
+    return job
+  }
+
+  it('knows until when the result can be downloaded again, then stops offering it', async () => {
+    const expiresAt = new Date(Date.now() + 60).toISOString()
+    stubJobApi({ status: 'completed', progress: { done: 1, total: 1 }, failureCount: 0, expiresAt })
+
+    const job = await submitOne()
+    expect(job.expiresAt.value?.toISOString()).toBe(expiresAt)
+    expect(job.resultExpired.value).toBe(false)
+
+    await vi.waitFor(() => expect(job.resultExpired.value).toBe(true), { timeout: 1000 })
+    expect(job.downloadUrl.value).toBeNull()
+  })
+
+  it('checks the result is still there before downloading it again', async () => {
+    let gone = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') return Response.json({ jobId: 'job-7' }, { status: 202 })
+        if (gone) return Response.json({ error: 'Job not found' }, { status: 404 })
+        return Response.json({
+          status: 'completed',
+          progress: { done: 1, total: 1 },
+          failureCount: 0,
+        })
+      }),
+    )
+    const job = await submitOne()
+    anchorClick.mockClear()
+
+    await job.downloadAgain()
+    expect(anchorClick).toHaveBeenCalledTimes(1)
+
+    gone = true
+    await job.downloadAgain()
+    expect(anchorClick).toHaveBeenCalledTimes(1)
+    expect(job.resultExpired.value).toBe(true)
+  })
+})
