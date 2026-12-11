@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { useJobSubmission } from '../composables/useJobSubmission'
+import { postJob } from '../utils/postJob'
 import type { Profile } from '../types/profile'
 
 const profile: Profile = {
@@ -248,7 +249,8 @@ describe('useJobSubmission — surviving a reload', () => {
     const reloaded = useJobSubmission()
     await reloaded.resume()
 
-    expect(reloaded.uiStatus.value).toBe('completed')
+    // The result is back; there is no current Job until the next submit.
+    expect(reloaded.uiStatus.value).toBe('idle')
     expect(reloaded.resultInfo.value).toEqual(info)
     expect(reloaded.downloadUrl.value).toBe('/api/jobs/job-9/download')
     expect(reloaded.expiresAt.value?.toISOString()).toBe(expiresAt)
@@ -318,13 +320,40 @@ describe('useJobSubmission — surviving a reload', () => {
     expect(localStorage.getItem('image-resizer:last-job')).toBeNull()
   })
 
-  it('forgets the Job once its result is dismissed', async () => {
+  it('forgets the Job Result once it is dismissed', async () => {
     stubStatuses({ status: 'completed', progress: { done: 1, total: 1 }, failureCount: 0 })
     const job = await submitAndFinish()
 
-    job.reset()
+    job.dismissResult()
 
+    expect(job.downloadUrl.value).toBeNull()
+    expect(localStorage.getItem('image-resizer:last-result')).toBeNull()
     expect(localStorage.getItem('image-resizer:last-job')).toBeNull()
+  })
+
+  it('keeps the previous Job Result while a new Job runs, and when it fails', async () => {
+    stubStatuses({ status: 'completed', progress: { done: 1, total: 1 }, failureCount: 0 })
+    const job = await submitAndFinish()
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () =>
+        Response.json({ error: 'Too many images.' }, { status: 400 }),
+      ),
+    )
+    await job.submit(
+      {
+        files: [new File([new Uint8Array([1])], 'b.png', { type: 'image/png' })],
+        profiles: [profile],
+        filenamePrefix: 'next_',
+      },
+      { ...info, filename: 'next.zip' },
+    )
+
+    expect(job.error.value).toBe('Too many images.')
+    expect(job.downloadUrl.value).toBe('/api/jobs/job-9/download')
+    expect(job.resultInfo.value).toEqual(info)
+    expect(JSON.parse(localStorage.getItem('image-resizer:last-result')!).jobId).toBe('job-9')
   })
 })
 
@@ -365,6 +394,19 @@ describe('useJobSubmission — cancelling', () => {
     const callsAfterCancel = fetchMock.mock.calls.length
     await new Promise((resolve) => setTimeout(resolve, 1200))
     expect(fetchMock.mock.calls.length).toBe(callsAfterCancel)
+  })
+
+  it('reports how much of the upload has been sent', async () => {
+    vi.mocked(postJob).mockImplementationOnce((_body, options) => {
+      options?.onUploadProgress?.({ loaded: 120, total: 480 })
+      return new Promise<Response>(() => {})
+    })
+    const job = useJobSubmission()
+
+    void job.submit(params())
+    await flushPromises()
+
+    expect(job.uploadProgress.value).toEqual({ loaded: 120, total: 480 })
   })
 
   it('aborts an upload still in flight, without calling it an error', async () => {
@@ -419,6 +461,32 @@ describe('useJobSubmission — cancelling', () => {
 
     expect(job.uiStatus.value).toBe('idle')
     expect(job.error.value).toBeNull()
+  })
+
+  it('follows the Job to its result when it finished before the cancel arrived', async () => {
+    let finished = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (_url, init) => {
+        if (init?.method === 'POST') return Response.json({ jobId: 'job-6' }, { status: 202 })
+        if (init?.method === 'DELETE') {
+          finished = true
+          return Response.json({ error: 'The Job already finished.' }, { status: 409 })
+        }
+        return finished
+          ? Response.json({ status: 'completed', progress: { done: 3, total: 3 }, failureCount: 0 })
+          : Response.json({ status: 'processing', progress: { done: 2, total: 3 } })
+      }),
+    )
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const job = useJobSubmission()
+    await job.submit(params())
+    await vi.waitFor(() => expect(job.progress.value).not.toBeNull())
+
+    expect(await job.cancel()).toBe(false)
+
+    await vi.waitFor(() => expect(job.uiStatus.value).toBe('completed'), { timeout: 2500 })
+    expect(job.downloadUrl.value).toBe('/api/jobs/job-6/download')
   })
 
   it('says so when the Job was cancelled elsewhere', async () => {

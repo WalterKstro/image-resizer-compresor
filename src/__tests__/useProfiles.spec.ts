@@ -59,7 +59,11 @@ describe('useProfiles', () => {
     if (!web.ok || !thumb.ok) throw new Error('setup failed')
 
     const twin = createProfile(validInput({ name: ' web ' }))
-    expect(twin).toEqual({ ok: false, error: 'Another Profile is already called “Web”.' })
+    expect(twin).toEqual({
+      ok: false,
+      error: 'Another Profile is already called “Web”.',
+      field: 'name',
+    })
     expect(updateProfile(thumb.profile.id, validInput({ name: 'WEB' })).ok).toBe(false)
     expect(updateProfile(web.profile.id, validInput({ name: 'web' })).ok).toBe(true)
   })

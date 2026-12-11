@@ -82,7 +82,7 @@ function toggle(id: string) {
       outlined
       size="small"
       :disabled="disabled"
-      @click="panel.openCreate()"
+      @click="panel.openCreate(null, { fromJob: true })"
     />
 
     <template v-else>
@@ -130,7 +130,7 @@ function toggle(id: string) {
         text
         size="small"
         :disabled="disabled"
-        @click="panel.openCreate()"
+        @click="panel.openCreate(null, { fromJob: true })"
       />
     </template>
   </div>

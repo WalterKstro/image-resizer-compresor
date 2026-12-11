@@ -8,23 +8,28 @@ const view = ref<'list' | 'form'>('list')
 const editing = ref<Profile | null>(null)
 // Prefills a new Profile's form (Duplicate); nothing is saved until Create.
 const draft = ref<ProfileInput | null>(null)
+// Opened from the Job bar: creating the Profile returns to the Job.
+const fromJob = ref(false)
 
 export function useProfilesPanel() {
   function openList() {
+    fromJob.value = false
     view.value = 'list'
     editing.value = null
     draft.value = null
     isOpen.value = true
   }
 
-  function openCreate(prefill: ProfileInput | null = null) {
+  function openCreate(prefill: ProfileInput | null = null, options: { fromJob?: boolean } = {}) {
     view.value = 'form'
     editing.value = null
     draft.value = prefill
+    fromJob.value = options.fromJob ?? false
     isOpen.value = true
   }
 
   function openEdit(profile: Profile) {
+    fromJob.value = false
     view.value = 'form'
     editing.value = profile
     draft.value = null
@@ -38,11 +43,23 @@ export function useProfilesPanel() {
   }
 
   function close() {
+    fromJob.value = false
     isOpen.value = false
     view.value = 'list'
     editing.value = null
     draft.value = null
   }
 
-  return { isOpen, view, editing, draft, openList, openCreate, openEdit, backToList, close }
+  return {
+    isOpen,
+    view,
+    editing,
+    draft,
+    fromJob,
+    openList,
+    openCreate,
+    openEdit,
+    backToList,
+    close,
+  }
 }

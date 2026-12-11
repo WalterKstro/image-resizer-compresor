@@ -17,9 +17,25 @@ const { select, deselect } = useJobSelection()
 const confirm = useConfirm()
 
 const formError = ref<string | null>(null)
+const nameError = ref<string | null>(null)
 watch([panel.view, panel.editing, panel.draft], () => {
   formError.value = null
+  nameError.value = null
 })
+
+// Shown in the list after a Profile is created there: it was also selected
+// for the Job behind the drawer, which would otherwise go unnoticed.
+const notice = ref<string | null>(null)
+watch(panel.isOpen, (open) => {
+  if (!open) notice.value = null
+})
+
+function showFailure(failure: { error: string; field?: 'name' }) {
+  nameError.value = null
+  formError.value = null
+  if (failure.field === 'name') nameError.value = failure.error
+  else formError.value = failure.error
+}
 
 const visible = computed({
   get: () => panel.isOpen.value,
@@ -42,17 +58,25 @@ function onSubmit(input: ProfileInput) {
   if (editing) {
     const result = updateProfile(editing.id, input)
     if (!result.ok) {
-      formError.value = result.error
+      showFailure(result)
       return
     }
   } else {
     const result = createProfile(input)
     if (!result.ok) {
-      formError.value = result.error
+      showFailure(result)
       return
     }
-    // A new Profile is meant for this Job: select it right away.
+    // A new Profile is meant for this Job: select it right away. Started
+    // from the Job bar, go straight back to the Job.
     select(result.profile.id)
+    if (panel.fromJob.value) {
+      panel.close()
+      return
+    }
+    panel.backToList()
+    notice.value = `“${result.profile.name.trim()}” is selected for this Job.`
+    return
   }
   panel.backToList()
 }
@@ -113,6 +137,7 @@ function remove(profile: Profile) {
         :key="panel.editing.value?.id ?? panel.draft.value?.name ?? 'new'"
         :initial-value="panel.editing.value ?? panel.draft.value"
         :error="formError"
+        :name-error="nameError"
         :submit-label="panel.editing.value ? 'Save' : 'Create Profile'"
         :show-cancel="true"
         @submit="onSubmit"
@@ -130,6 +155,10 @@ function remove(profile: Profile) {
         outlined
         @click="panel.openCreate()"
       />
+
+      <p v-if="notice" class="drawer-notice" role="status" data-testid="drawer-notice">
+        <i class="pi pi-check-circle" aria-hidden="true" /> {{ notice }}
+      </p>
 
       <p v-if="profiles.length === 0" class="drawer-empty">
         No Profiles yet. A Profile is a saved size, Fit Mode, format and quality you can reuse
@@ -169,8 +198,9 @@ function remove(profile: Profile) {
               @click="duplicate(profile)"
             />
             <Button
+              class="drawer-delete"
               icon="pi pi-trash"
-              severity="danger"
+              severity="secondary"
               text
               rounded
               size="small"
@@ -186,6 +216,25 @@ function remove(profile: Profile) {
 </template>
 
 <style scoped>
+.drawer-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  color: var(--p-text-muted-color);
+}
+
+.drawer-notice .pi {
+  color: var(--p-primary-color);
+}
+
+/* Quiet on every row; red only when it is about to be used. */
+.drawer-delete:hover,
+.drawer-delete:focus-visible {
+  color: var(--p-red-500);
+}
+
 .drawer-back {
   margin: -0.25rem 0 0.75rem -0.5rem;
 }

@@ -14,6 +14,8 @@ const props = withDefaults(
   defineProps<{
     initialValue?: ProfileInput | null
     error?: string | null
+    // A problem with the name found on saving (e.g. another Profile has it).
+    nameError?: string | null
     submitLabel?: string
     showCancel?: boolean
     disabled?: boolean
@@ -21,6 +23,7 @@ const props = withDefaults(
   {
     initialValue: null,
     error: null,
+    nameError: null,
     submitLabel: 'Create Profile',
     showCancel: false,
     disabled: false,
@@ -70,10 +73,16 @@ function checkFields(): FieldErrors {
   return errors
 }
 
-watch(name, () => {
-  delete fieldErrors.value.name
-  parentErrorVisible.value = false
-})
+// Sync, so an edit clears the name error at once; a deferred run would also
+// wipe a name error the parent reports for the save that edit led to.
+watch(
+  name,
+  () => {
+    delete fieldErrors.value.name
+    parentErrorVisible.value = false
+  },
+  { flush: 'sync' },
+)
 
 watch(config, (next, previous) => {
   for (const key of ['width', 'height', 'padColor'] as const) {
@@ -83,11 +92,28 @@ watch(config, (next, previous) => {
 })
 
 watch(
+  () => props.nameError,
+  (problem) => {
+    if (problem) fieldErrors.value = { ...fieldErrors.value, name: problem }
+  },
+  { flush: 'sync' },
+)
+
+watch(
   () => props.error,
   () => {
     parentErrorVisible.value = true
   },
 )
+
+// Cmd/Ctrl+Enter can fire while a number is still being typed: PrimeVue's
+// InputNumber only commits on blur, so blur first and save what is shown.
+async function onShortcutSubmit() {
+  const active = document.activeElement
+  if (active instanceof HTMLElement) active.blur()
+  await nextTick()
+  onSubmit()
+}
 
 function onSubmit() {
   fieldErrors.value = checkFields()
@@ -101,8 +127,8 @@ function onSubmit() {
   <form
     data-testid="profile-form"
     @submit.prevent="onSubmit"
-    @keydown.enter.meta.prevent="onSubmit"
-    @keydown.enter.ctrl.prevent="onSubmit"
+    @keydown.enter.meta.prevent="onShortcutSubmit"
+    @keydown.enter.ctrl.prevent="onShortcutSubmit"
   >
     <div ref="nameField" class="field">
       <label :for="`${uid}-name`">Name</label>

@@ -7,7 +7,8 @@ import { canPreviewInBrowser, formatBytes } from '../utils/jobSummary'
 
 const files = defineModel<File[]>('files', { required: true })
 // `processed`: these images are exactly the Job that just finished.
-const props = defineProps<{ disabled?: boolean; processed?: boolean }>()
+// `partial`: some of its outputs failed, so no image is ticked as done.
+const props = defineProps<{ disabled?: boolean; processed?: boolean; partial?: boolean }>()
 
 // Server defaults (server/src/config.ts). An operator may raise them, so
 // these only warn; the server has the final word.
@@ -238,7 +239,10 @@ onBeforeUnmount(() => {
     <template v-else>
       <div class="tray-toolbar">
         <span class="tray-count">
-          {{ countLabel }}<span v-if="processed" class="tray-processed"> · processed</span>
+          {{ countLabel
+          }}<span v-if="processed" class="tray-processed">
+            · {{ partial ? 'processed, some outputs failed' : 'processed' }}</span
+          >
         </span>
         <Button
           :disabled="disabled"
@@ -285,7 +289,12 @@ onBeforeUnmount(() => {
           </div>
           <span class="thumb-seq" :title="`Output number ${index + 1}`">{{ index + 1 }}</span>
           <span v-if="thumb.src" class="thumb-caption">{{ thumb.file.name }}</span>
-          <span v-if="processed" class="thumb-done" data-testid="thumb-done" aria-hidden="true">
+          <span
+            v-if="processed && !partial"
+            class="thumb-done"
+            data-testid="thumb-done"
+            aria-hidden="true"
+          >
             <i class="pi pi-check" />
           </span>
           <Button

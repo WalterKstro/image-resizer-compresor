@@ -263,7 +263,7 @@ describe('Job bar — progress and Job Result', () => {
 
     await process()
 
-    expect(bar().text()).toContain('1 of 2 done')
+    expect(bar().text()).toContain('1 of 2 outputs done')
     expect(wrapper.find('[aria-label="Remove photo-1.png"]').exists()).toBe(false)
   })
 
@@ -314,10 +314,43 @@ describe('Job bar — progress and Job Result', () => {
     expect(wrapper.find('[data-testid="job-summary"]').text()).toContain('2 images × 2 Profiles')
     const last = wrapper.find('[data-testid="last-result"]')
     expect(last.text()).toContain('Last Job: event.zip')
+    expect(last.text()).toContain('2 files in 1 Profile folder')
     expect(last.findAll('button').some((b) => b.text().includes('Download'))).toBe(true)
 
     await last.find('[aria-label="Dismiss result"]').trigger('click')
     expect(wrapper.find('[data-testid="last-result"]').exists()).toBe(false)
+  })
+
+  it('warns when the next Job reuses the last Job’s prefix', async () => {
+    seed('web')
+    stubJobApi({ status: 'completed', progress: { done: 2, total: 2 }, failureCount: 0 })
+    mountApp()
+    await fillJob()
+    await process()
+    expect(wrapper.find('[data-testid="prefix-reused"]').exists()).toBe(false)
+
+    await wrapper.find('[aria-label="Remove photo-2.png"]').trigger('click')
+
+    expect(wrapper.find('[data-testid="prefix-reused"]').text()).toBe(
+      'Same prefix as your last Job: its files have the same names.',
+    )
+    await wrapper.find('input[name="filenamePrefix"]').setValue('next_')
+    expect(wrapper.find('[data-testid="prefix-reused"]').exists()).toBe(false)
+  })
+
+  it('keeps the last Job Result reachable when the next Job is rejected', async () => {
+    seed('web')
+    stubJobApi({ status: 'completed', progress: { done: 2, total: 2 }, failureCount: 0 })
+    mountApp()
+    await fillJob()
+    await process()
+
+    stubJobApi({}, { status: 400, body: { error: 'Too many images.' } })
+    await wrapper.find('input[name="filenamePrefix"]').setValue('next_')
+    await process()
+
+    expect(wrapper.find('.job-error').text()).toContain('Too many images.')
+    expect(wrapper.find('[data-testid="last-result"]').text()).toContain('Last Job: event.zip')
   })
 
   it('treats a Job as changed once a selected Profile’s settings change', async () => {
@@ -374,8 +407,11 @@ describe('Job bar — progress and Job Result', () => {
     await process()
 
     expect(wrapper.find('[data-testid="job-result"]').text()).toContain(
-      '1 image/Profile combination failed',
+      '1 output failed — the ZIP lists it in _failures.txt.',
     )
+    // Not every image came through, so none is ticked as done.
+    expect(wrapper.findAll('[data-testid="thumb-done"]')).toHaveLength(0)
+    expect(wrapper.find('.image-tray').text()).toContain('processed, some outputs failed')
   })
 
   it('shows why a one-image Job failed and keeps the image for a retry', async () => {

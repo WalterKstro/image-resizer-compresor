@@ -95,6 +95,22 @@ describe('Profiles drawer', () => {
     expect(form()).toBeNull()
     expect(row('thumbnail')).toBeDefined()
     expect(chip('thumbnail')!.attributes('aria-pressed')).toBe('true')
+    // Selected behind the drawer, so it says so.
+    expect(body().querySelector('[data-testid="drawer-notice"]')!.textContent).toContain(
+      '“thumbnail” is selected for this Job.',
+    )
+  })
+
+  it('shows a clashing name under the Name field', async () => {
+    seed('web')
+    await openDrawer()
+
+    await click(buttonIn(drawer()!, 'New Profile'))
+    await submitForm('WEB')
+
+    const nameError = form()!.querySelector('.field-error')
+    expect(nameError!.textContent).toContain('Another Profile is already called “web”.')
+    expect(form()!.querySelector('input[name="name"]')!.getAttribute('aria-invalid')).toBe('true')
   })
 
   it('focuses the name when the form opens', async () => {
@@ -175,5 +191,17 @@ describe('Profiles drawer', () => {
     await flushPromises()
 
     expect(form()).not.toBeNull()
+  })
+
+  it('goes back to the Job once a Profile started from the Job bar is created', async () => {
+    seed('web')
+    wrapper = mount(App, { attachTo: document.body })
+    await wrapper.find('[aria-label="New Profile"]').trigger('click')
+    await flushPromises()
+
+    await submitForm('hero')
+
+    expect(useProfilesPanel().isOpen.value).toBe(false)
+    expect(chip('hero')!.attributes('aria-pressed')).toBe('true')
   })
 })

@@ -7,7 +7,7 @@ import { useJobSubmission } from '../composables/useJobSubmission'
 import { useJobSelection } from '../composables/useJobSelection'
 import { useProfilesPanel } from '../composables/useProfilesPanel'
 import { filenamePrefixError, renderFilename, renderZipFilename } from '@shared/filenamePrefix'
-import { filenamePreviews, outputSummary, submitBlocker } from '../utils/jobSummary'
+import { filenamePreviews, formatBytes, outputSummary, submitBlocker } from '../utils/jobSummary'
 
 // The Job screen: the light table (images) above, the Job bar below. The bar
 // shows what the Job will produce, then its progress, then its Job Result.
@@ -17,12 +17,15 @@ const {
   uiStatus,
   error,
   progress,
+  uploadProgress,
   failureCount,
   downloadUrl,
   expiresAt,
   resultExpired,
   resultInfo,
+  hasResult,
   downloadAgain,
+  dismissResult,
   resume,
   cancel,
   submit,
@@ -76,11 +79,36 @@ const statusHint = computed(() =>
   blocker.value && prefixProblem.value ? 'Fix the filename prefix.' : blocker.value,
 )
 
-const progressPercent = computed(() =>
-  progress.value && progress.value.total > 0
-    ? Math.round((progress.value.done / progress.value.total) * 100)
-    : 0,
+// Uploading, then processing: each phase fills the bar in its own terms.
+const progressPercent = computed(() => {
+  if (progress.value && progress.value.total > 0) {
+    return Math.round((progress.value.done / progress.value.total) * 100)
+  }
+  const sent = uploadProgress.value
+  return sent && sent.total > 0 ? Math.round((sent.loaded / sent.total) * 100) : 0
+})
+const hasProgress = computed(() => progress.value !== null || uploadProgress.value !== null)
+
+const progressLabel = computed(() => {
+  if (progress.value) return `${progress.value.done} of ${progress.value.total} outputs done`
+  const sent = uploadProgress.value
+  if (!sent) return 'Uploading…'
+  if (sent.loaded >= sent.total) return 'Uploaded, starting…'
+  return `Uploading ${formatBytes(sent.loaded)} of ${formatBytes(sent.total)}`
+})
+
+// The prefix is remembered across Jobs (the owner's choice), so a new Job can
+// quietly produce the same filenames as the last one: say so.
+const prefixReused = computed(
+  () =>
+    !isProcessed.value &&
+    !prefixProblem.value &&
+    filenamePrefix.value !== '' &&
+    resultInfo.value?.filenamePrefix === filenamePrefix.value,
 )
+
+// A partial Job Result: some image/Profile outputs failed.
+const partialResult = computed(() => (failureCount.value ?? 0) > 0)
 
 // --- Job Result ---------------------------------------------------------------
 // The finished Job leads the canvas: its file, what is in it, and how long it
@@ -128,7 +156,7 @@ const processLabel = computed(() => {
 
 // The last Job's result, once the Job on screen has changed: still
 // downloadable from the top of the canvas until dismissed.
-const showLastResult = computed(() => uiStatus.value === 'completed' && !isProcessed.value)
+const showLastResult = computed(() => hasResult.value && !isProcessed.value)
 
 // On a narrow screen the bar can sit below the fold: bring the result into
 // view when the Job completes.
@@ -145,8 +173,7 @@ watch(uiStatus, async (status) => {
 const notice = ref<string | null>(null)
 
 async function onCancel() {
-  await cancel()
-  notice.value = 'Job cancelled. Nothing was kept.'
+  if (await cancel()) notice.value = 'Job cancelled. Nothing was kept.'
 }
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
@@ -201,6 +228,7 @@ async function onSubmit() {
         ? renderFilename(filenamePrefix.value, 1, 1, single.format)
         : renderZipFilename(filenamePrefix.value),
       profileNames: profilesForJob.map((profile) => profile.name.trim()),
+      filenamePrefix: filenamePrefix.value,
     },
   )
 }
@@ -213,7 +241,10 @@ async function onSubmit() {
         <i class="pi pi-check-circle last-result-icon" aria-hidden="true" />
         <p class="last-result-text">
           <strong>Last Job: {{ resultInfo?.filename ?? 'done' }}</strong>
-          <span class="bar-muted"> · {{ availability }}</span>
+          <span class="bar-muted">
+            · <template v-if="resultContents">{{ resultContents }} · </template
+            >{{ availability }}</span
+          >
         </p>
         <Button
           v-if="downloadUrl"
@@ -233,20 +264,20 @@ async function onSubmit() {
           rounded
           size="small"
           aria-label="Dismiss result"
-          @click="reset()"
+          @click="dismissResult()"
         />
       </section>
 
-      <ImageTray v-model:files="files" :disabled="isBusy" :processed="isProcessed" />
+      <ImageTray
+        v-model:files="files"
+        :disabled="isBusy"
+        :processed="isProcessed"
+        :partial="isProcessed && partialResult"
+      />
     </main>
 
     <footer class="job-bar" data-testid="job-bar">
       <div class="job-bar-inner">
-        <div class="bar-row">
-          <span class="bar-label">Profiles</span>
-          <ProfileChips v-model:selected-profile-ids="selectedProfileIds" :disabled="isBusy" />
-        </div>
-
         <div
           v-if="isProcessed"
           ref="resultEl"
@@ -266,10 +297,9 @@ async function onSubmit() {
               :title="resultFolders"
               >{{ resultFolders }}</span
             >
-            <span v-if="failureCount && failureCount > 0" class="job-result-warn">
-              {{ failureCount }} image/Profile
-              {{ failureCount === 1 ? 'combination' : 'combinations' }} failed — see _failures.txt
-              in the download.
+            <span v-if="partialResult" class="job-result-warn">
+              {{ failureCount }} {{ failureCount === 1 ? 'output' : 'outputs' }} failed — the ZIP
+              lists {{ failureCount === 1 ? 'it' : 'them' }} in _failures.txt.
             </span>
           </div>
           <Button
@@ -287,8 +317,13 @@ async function onSubmit() {
             rounded
             size="small"
             aria-label="Dismiss result"
-            @click="reset()"
+            @click="dismissResult()"
           />
+        </div>
+
+        <div class="bar-row">
+          <span class="bar-label">Profiles</span>
+          <ProfileChips v-model:selected-profile-ids="selectedProfileIds" :disabled="isBusy" />
         </div>
 
         <div class="bar-row bar-main">
@@ -320,6 +355,10 @@ async function onSubmit() {
               <small v-else id="job-filename-prefix-help" class="bar-muted">
                 {{ prefixExample }}
               </small>
+              <small v-if="prefixReused" class="prefix-reused" data-testid="prefix-reused">
+                <i class="pi pi-info-circle" aria-hidden="true" /> Same prefix as your last Job: its
+                files have the same names.
+              </small>
             </div>
           </div>
 
@@ -336,12 +375,12 @@ async function onSubmit() {
                 @click="onCancel()"
               />
               <ProgressBar
-                :value="progress ? progressPercent : undefined"
-                :mode="progress ? 'determinate' : 'indeterminate'"
+                :value="hasProgress ? progressPercent : undefined"
+                :mode="hasProgress ? 'determinate' : 'indeterminate'"
                 :show-value="false"
               />
               <span class="bar-muted">
-                {{ progress ? `${progress.done} of ${progress.total} done` : 'Uploading…' }}
+                {{ progressLabel }}
               </span>
             </div>
 
@@ -446,14 +485,27 @@ async function onSubmit() {
   width: 14rem;
 }
 
+/* Up to two lines; past three Profiles the list ends in "+N more". */
 .filename-preview {
-  max-width: 22rem;
-  font-family: var(--p-font-family-mono, ui-monospace, monospace);
+  max-width: 34rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.75rem;
+  line-height: 1.4;
   color: var(--p-text-muted-color);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.prefix-reused {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  color: var(--p-message-warn-color, var(--p-text-muted-color));
 }
 
 .prefix-problem {
@@ -504,8 +556,8 @@ async function onSubmit() {
   height: 0.5rem;
 }
 
-/* Job Result: its own full-width row in the bar, above the row where the
-   Job was started. The download is the primary action until the Job changes. */
+/* Job Result: its own full-width row at the top of the bar, before the
+   inputs. The download is the primary action until the Job changes. */
 .job-status-text {
   display: flex;
   flex-direction: column;

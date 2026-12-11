@@ -2,6 +2,7 @@ import { computed, onUnmounted, ref } from 'vue'
 import { isValidFilenamePrefix } from '@shared/filenamePrefix'
 import { normalizeProfileConfig, profileConfigFrom } from '../types/profile'
 import type { Profile, ProfileConfig } from '../types/profile'
+import { postJob, type UploadProgress } from '../utils/postJob'
 
 const POLL_INTERVAL_MS = 1000
 
@@ -60,30 +61,32 @@ export interface JobResultInfo {
   kind: string
   filename: string
   profileNames: string[]
+  filenamePrefix?: string
 }
 
-// The last Job, so a reload can find its Job Result again while the server
-// keeps it (PRODUCT.md: never lose a finished Job Result).
+// Two records survive a reload (PRODUCT.md: never lose a finished Job Result):
+// - the Job in flight, so a reload keeps following it;
+// - the last finished Job Result, replaced only when another Job finishes,
+//   so a new Job that fails or is cancelled never takes the old one away.
 const LAST_JOB_KEY = 'image-resizer:last-job'
+const LAST_RESULT_KEY = 'image-resizer:last-result'
 
 interface StoredJob {
   jobId: string
   info: JobResultInfo | null
 }
 
-function saveLastJob(job: StoredJob): void {
+function save(key: string, job: StoredJob): void {
   try {
-    localStorage.setItem(LAST_JOB_KEY, JSON.stringify(job))
+    localStorage.setItem(key, JSON.stringify(job))
   } catch {
     // Non-fatal: only the reload recovery is lost.
   }
 }
 
-function loadLastJob(): StoredJob | null {
+function load(key: string): StoredJob | null {
   try {
-    const parsed = JSON.parse(
-      localStorage.getItem(LAST_JOB_KEY) ?? 'null',
-    ) as Partial<StoredJob> | null
+    const parsed = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<StoredJob> | null
     return parsed && typeof parsed.jobId === 'string'
       ? { jobId: parsed.jobId, info: parsed.info ?? null }
       : null
@@ -92,36 +95,48 @@ function loadLastJob(): StoredJob | null {
   }
 }
 
-function clearLastJob(): void {
+function forget(key: string): void {
   try {
-    localStorage.removeItem(LAST_JOB_KEY)
+    localStorage.removeItem(key)
   } catch {
     // Nothing to clean up.
   }
 }
 
+// A finished Job Result, downloadable until the server drops it.
+interface FinishedJob {
+  jobId: string
+  info: JobResultInfo | null
+  failureCount: number
+}
+
 export function useJobSubmission() {
+  // --- The current Job ---------------------------------------------------------
   const uiStatus = ref<JobUiStatus>('idle')
   const error = ref<string | null>(null)
   const progress = ref<{ done: number; total: number } | null>(null)
-  const failureCount = ref<number | null>(null)
   const jobId = ref<string | null>(null)
-  const resultInfo = ref<JobResultInfo | null>(null)
+  // Bytes sent while the Job uploads; null before the first report.
+  const uploadProgress = ref<UploadProgress | null>(null)
+  let pendingInfo: JobResultInfo | null = null
 
-  // The Job Result stays on the server for its retention window (ADR-0009),
-  // so a finished Job can be downloaded again from here until it expires.
+  // --- The last Job Result -----------------------------------------------------
+  // Retained on the server for its window (ADR-0009), so it can be downloaded
+  // again from here until it expires.
+  const result = ref<FinishedJob | null>(null)
   const expiresAt = ref<Date | null>(null)
   const resultExpired = ref(false)
   let expiryTimer: ReturnType<typeof setTimeout> | undefined
 
+  const resultInfo = computed(() => result.value?.info ?? null)
+  const failureCount = computed(() => result.value?.failureCount ?? null)
   const downloadUrl = computed(() =>
-    uiStatus.value === 'completed' && jobId.value && !resultExpired.value
-      ? downloadUrlFor(jobId.value)
-      : null,
+    result.value && !resultExpired.value ? downloadUrlFor(result.value.jobId) : null,
   )
 
   function watchExpiry(iso: string | undefined) {
     clearTimeout(expiryTimer)
+    resultExpired.value = false
     const at = iso ? new Date(iso) : null
     expiresAt.value = at && !Number.isNaN(at.getTime()) ? at : null
     if (!expiresAt.value) return
@@ -135,11 +150,27 @@ export function useJobSubmission() {
     )
   }
 
+  function keepResult(finished: FinishedJob, expiry: string | undefined) {
+    result.value = finished
+    watchExpiry(expiry)
+    save(LAST_RESULT_KEY, { jobId: finished.jobId, info: finished.info })
+  }
+
+  // Dismissing the result forgets it here; the server still drops it on time.
+  function dismissResult(): void {
+    result.value = null
+    clearTimeout(expiryTimer)
+    expiresAt.value = null
+    resultExpired.value = false
+    forget(LAST_RESULT_KEY)
+    if (uiStatus.value === 'completed') reset()
+  }
+
   // The server may also have dropped the Job early (a restart), so check
   // before sending the browser to a download that would fail.
   async function downloadAgain(): Promise<void> {
-    if (!downloadUrl.value || !jobId.value) return
-    const id = jobId.value
+    if (!downloadUrl.value || !result.value) return
+    const id = result.value.jobId
     try {
       const response = await fetch(`/api/jobs/${id}`)
       if (response.status === 404) {
@@ -161,22 +192,36 @@ export function useJobSubmission() {
     clearTimeout(expiryTimer)
   })
 
+  // Clears the current Job only; the last Job Result stays.
   function reset(): void {
     uiStatus.value = 'idle'
     error.value = null
     progress.value = null
-    failureCount.value = null
+    uploadProgress.value = null
     jobId.value = null
-    resultInfo.value = null
-    clearTimeout(expiryTimer)
-    expiresAt.value = null
-    resultExpired.value = false
-    clearLastJob()
+    pendingInfo = null
+    forget(LAST_JOB_KEY)
   }
 
   // Polling stops once the Job it follows is no longer the current one
   // (cancelled, dismissed, or replaced by a new submission).
   const following = (id: string) => !cancelled && jobId.value === id
+
+  function finish(id: string, body: JobStatusResponse, download: boolean) {
+    keepResult(
+      { jobId: id, info: pendingInfo, failureCount: body.failureCount ?? 0 },
+      body.expiresAt,
+    )
+    forget(LAST_JOB_KEY)
+    uiStatus.value = 'completed'
+    if (download) triggerDownload(id)
+  }
+
+  function fail(message: string) {
+    forget(LAST_JOB_KEY)
+    error.value = message
+    uiStatus.value = 'failed'
+  }
 
   async function poll(id: string, downloadOnCompletion = true): Promise<void> {
     if (!following(id)) return
@@ -188,10 +233,7 @@ export function useJobSubmission() {
       // Jobs live in API memory: a restart (or the retention window) loses
       // them, and polling would otherwise wait forever.
       if (response.status === 404) {
-        if (cancelled) return
-        clearLastJob()
-        error.value = 'The server no longer has this Job (it may have restarted). Process it again.'
-        uiStatus.value = 'failed'
+        fail('The server no longer has this Job (it may have restarted). Process it again.')
         return
       }
 
@@ -201,26 +243,21 @@ export function useJobSubmission() {
       progress.value = body.progress
 
       if (body.status === 'cancelled') {
-        clearLastJob()
-        error.value = 'The Job was cancelled.'
-        uiStatus.value = 'failed'
+        fail('The Job was cancelled.')
         return
       }
 
       if (body.status === 'completed') {
-        failureCount.value = body.failureCount ?? 0
-        watchExpiry(body.expiresAt)
-        uiStatus.value = 'completed'
-        if (downloadOnCompletion) triggerDownload(id)
+        finish(id, body, downloadOnCompletion)
         return
       }
 
       if (body.status === 'failed') {
-        clearLastJob()
-        error.value = body.error
-          ? describeImageFailure(firstFilename, body.error)
-          : 'The Job failed to process.'
-        uiStatus.value = 'failed'
+        fail(
+          body.error
+            ? describeImageFailure(firstFilename, body.error)
+            : 'The Job failed to process.',
+        )
         return
       }
     } catch {
@@ -231,70 +268,95 @@ export function useJobSubmission() {
     setTimeout(() => void poll(id, downloadOnCompletion), POLL_INTERVAL_MS)
   }
 
-  // After a reload: pick the last Job back up. A finished one shows its
-  // result (no second automatic download); one still running is followed to
-  // the end; one the server no longer has is forgotten.
   // Bumped by every submit: a resume still waiting on the network must not
   // overwrite a Job the user started meanwhile.
   let generation = 0
 
+  async function statusOf(id: string): Promise<JobStatusResponse | null> {
+    try {
+      const response = await fetch(`/api/jobs/${id}`)
+      return response.ok ? ((await response.json()) as JobStatusResponse) : null
+    } catch {
+      return null
+    }
+  }
+
+  // After a reload: bring back the last Job Result (no second automatic
+  // download) and keep following a Job that was still running. Anything the
+  // server no longer has is forgotten.
   async function resume(): Promise<void> {
-    const stored = loadLastJob()
-    if (!stored) return
     const startedAt = generation
     const superseded = () => cancelled || generation !== startedAt
 
-    let response: Response
-    try {
-      response = await fetch(`/api/jobs/${stored.jobId}`)
-    } catch {
-      return
+    const storedResult = load(LAST_RESULT_KEY)
+    if (storedResult) {
+      const body = await statusOf(storedResult.jobId)
+      if (superseded()) return
+      if (body?.status === 'completed') {
+        keepResult(
+          {
+            jobId: storedResult.jobId,
+            info: storedResult.info,
+            failureCount: body.failureCount ?? 0,
+          },
+          body.expiresAt,
+        )
+      } else {
+        forget(LAST_RESULT_KEY)
+      }
     }
+
+    const inFlight = load(LAST_JOB_KEY)
+    if (!inFlight) return
+    const body = await statusOf(inFlight.jobId)
     if (superseded()) return
-    if (!response.ok) {
-      clearLastJob()
+    if (!body || body.status === 'failed' || body.status === 'cancelled') {
+      forget(LAST_JOB_KEY)
       return
     }
-
-    const body = (await response.json()) as JobStatusResponse
-    if (superseded()) return
-    if (body.status === 'failed' || body.status === 'cancelled') {
-      clearLastJob()
-      return
-    }
-
-    jobId.value = stored.jobId
-    resultInfo.value = stored.info
-    progress.value = body.progress
-
     if (body.status === 'completed') {
-      failureCount.value = body.failureCount ?? 0
-      watchExpiry(body.expiresAt)
-      uiStatus.value = 'completed'
+      keepResult(
+        { jobId: inFlight.jobId, info: inFlight.info, failureCount: body.failureCount ?? 0 },
+        body.expiresAt,
+      )
+      forget(LAST_JOB_KEY)
       return
     }
 
+    jobId.value = inFlight.jobId
+    pendingInfo = inFlight.info
+    progress.value = body.progress
     uiStatus.value = 'processing'
-    setTimeout(() => void poll(stored.jobId), POLL_INTERVAL_MS)
+    setTimeout(() => void poll(inFlight.jobId), POLL_INTERVAL_MS)
   }
 
   // Stop the current Job: abort its upload, or ask the server to stop
-  // processing it. The UI goes back to idle at once either way.
+  // processing it. Returns whether it was stopped; a Job that finished before
+  // the request arrived is followed to its result instead.
   let uploadAbort: AbortController | null = null
 
-  async function cancel(): Promise<void> {
+  async function cancel(): Promise<boolean> {
     if (uiStatus.value === 'submitting') {
       uploadAbort?.abort()
-      return
+      return true
     }
-    if (uiStatus.value !== 'processing' || !jobId.value) return
+    if (uiStatus.value !== 'processing' || !jobId.value) return false
     const id = jobId.value
+    const info = pendingInfo
     reset()
     try {
-      await fetch(`/api/jobs/${id}`, { method: 'DELETE' })
+      const response = await fetch(`/api/jobs/${id}`, { method: 'DELETE' })
+      if (response.status === 409) {
+        jobId.value = id
+        pendingInfo = info
+        uiStatus.value = 'processing'
+        void poll(id)
+        return false
+      }
     } catch {
       // Offline: the server finishes the Job and drops it after retention.
     }
+    return true
   }
 
   async function submit(params: SubmitParams, info?: JobResultInfo): Promise<void> {
@@ -335,7 +397,12 @@ export function useJobSubmission() {
     // The body read sits in the same try: Cancel can land after the headers
     // arrived but before the body did, and then the read is what rejects.
     try {
-      const response = await fetch('/api/jobs', { method: 'POST', body: formData, signal })
+      const response = await postJob(formData, {
+        signal,
+        onUploadProgress: (sent) => {
+          uploadProgress.value = sent
+        },
+      })
       if (!response.ok) {
         const failure = (await response.json().catch(() => ({}))) as { error?: string }
         error.value = failure.error ?? 'Failed to submit the Job.'
@@ -359,8 +426,8 @@ export function useJobSubmission() {
     }
 
     jobId.value = body.jobId
-    resultInfo.value = info ?? null
-    saveLastJob({ jobId: body.jobId, info: resultInfo.value })
+    pendingInfo = info ?? null
+    save(LAST_JOB_KEY, { jobId: body.jobId, info: pendingInfo })
     uiStatus.value = 'processing'
     void poll(body.jobId)
   }
@@ -369,13 +436,16 @@ export function useJobSubmission() {
     uiStatus,
     error,
     progress,
+    uploadProgress,
     failureCount,
     jobId,
     resultInfo,
+    hasResult: computed(() => result.value !== null),
     downloadUrl,
     expiresAt,
     resultExpired,
     downloadAgain,
+    dismissResult,
     resume,
     cancel,
     submit,

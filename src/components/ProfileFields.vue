@@ -163,10 +163,11 @@ const fitHint = computed(() => FIT_MODE_OPTIONS.find((mode) => mode.value === fi
 </template>
 
 <style scoped>
+/* Top-aligned, so an error under one field doesn't shift the other. */
 .size-row {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
-  align-items: end;
+  align-items: start;
   gap: 0 0.75rem;
 }
 
@@ -179,8 +180,10 @@ const fitHint = computed(() => FIT_MODE_OPTIONS.find((mode) => mode.value === fi
   width: 100%;
 }
 
+/* Centred on the inputs: label line + field gap + half the input height. */
 .size-times {
-  margin-bottom: calc(1rem + 0.6rem);
+  margin-top: 1.7rem;
+  line-height: 1.5;
   color: var(--p-text-muted-color);
 }
 

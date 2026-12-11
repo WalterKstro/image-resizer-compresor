@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import ProfileForm from '../components/ProfileForm.vue'
 import ProfileFields from '../components/ProfileFields.vue'
 import type { Profile, ProfileInput } from '../types/profile'
+
+const last = <T>(items: T[]): T => items[items.length - 1]!
 
 const SAVED: Profile = {
   id: 'p1',
@@ -129,5 +131,19 @@ describe('ProfileForm — keyboard', () => {
 
     await wrapper.find('input[name="name"]').trigger('keydown', { key: 'Enter', ctrlKey: true })
     expect(wrapper.emitted('submit')).toHaveLength(2)
+  })
+
+  it('saves the number still being typed, not the one from before', async () => {
+    const wrapper = mount(ProfileForm, { props: { initialValue: SAVED }, attachTo: document.body })
+    // PrimeVue's InputNumber commits a typed value only when it loses focus.
+    const width = wrapper.findAll('.p-inputnumber input')[0]!
+    ;(width.element as HTMLInputElement).focus()
+    ;(width.element as HTMLInputElement).value = '1920'
+
+    await width.trigger('keydown', { key: 'Enter', metaKey: true })
+    await flushPromises()
+
+    expect(last(wrapper.emitted('submit')!)[0]).toMatchObject({ width: 1920 })
+    wrapper.unmount()
   })
 })

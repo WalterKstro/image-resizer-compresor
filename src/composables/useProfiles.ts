@@ -11,8 +11,10 @@ import {
 
 const STORAGE_KEY = 'image-resizer:profiles'
 
-type MutationResult = { ok: true } | { ok: false; error: string }
-type CreateResult = { ok: true; profile: Profile } | { ok: false; error: string }
+// `field: 'name'` when the name is what's wrong, so the form can show it there.
+type Failure = { ok: false; error: string; field?: 'name' }
+type MutationResult = { ok: true } | Failure
+type CreateResult = { ok: true; profile: Profile } | Failure
 
 // One-time migration of Profiles saved before ADR-0007: `maxWidth`/`maxHeight`
 // become `width`/`height`, and a `fit` of `contain` is added. Defensive —
@@ -95,18 +97,24 @@ export function useProfiles() {
     )
   }
 
-  function validate(input: ProfileInput, exceptId?: string): string | null {
-    const problem = profileNameError(input.name) ?? validateProfileConfig(input)
-    if (problem) return problem
+  function validate(input: ProfileInput, exceptId?: string): Failure | null {
+    const nameProblem = profileNameError(input.name)
+    if (nameProblem) return { ok: false, error: nameProblem, field: 'name' }
+    const configProblem = validateProfileConfig(input)
+    if (configProblem) return { ok: false, error: configProblem }
     const twin = nameTaken(input.name, exceptId)
-    return twin ? `Another Profile is already called “${twin.name.trim()}”.` : null
+    return twin
+      ? {
+          ok: false,
+          error: `Another Profile is already called “${twin.name.trim()}”.`,
+          field: 'name',
+        }
+      : null
   }
 
   function createProfile(input: ProfileInput): CreateResult {
-    const validationError = validate(input)
-    if (validationError) {
-      return { ok: false, error: validationError }
-    }
+    const failure = validate(input)
+    if (failure) return failure
     const profile: Profile = { ...normalizeProfileConfig(input), id: crypto.randomUUID() }
     profiles.value.push(profile)
     persist()
@@ -114,10 +122,8 @@ export function useProfiles() {
   }
 
   function updateProfile(id: string, input: ProfileInput): MutationResult {
-    const validationError = validate(input, id)
-    if (validationError) {
-      return { ok: false, error: validationError }
-    }
+    const failure = validate(input, id)
+    if (failure) return failure
     const index = profiles.value.findIndex((profile) => profile.id === id)
     if (index === -1) {
       return { ok: false, error: 'Profile not found' }

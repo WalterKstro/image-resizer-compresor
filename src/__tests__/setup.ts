@@ -1,4 +1,4 @@
-import { beforeEach } from 'vitest'
+import { beforeEach, vi } from 'vitest'
 import { config } from '@vue/test-utils'
 import PrimeVue from 'primevue/config'
 import ConfirmationService from 'primevue/confirmationservice'
@@ -20,6 +20,14 @@ if (!window.matchMedia) {
       dispatchEvent: () => false,
     }) as MediaQueryList
 }
+
+// The browser uploads a Job through XMLHttpRequest (for upload progress); in
+// tests it goes through fetch, which every spec stubs.
+vi.mock('../utils/postJob', () => ({
+  postJob: vi.fn<(body: FormData, options?: { signal?: AbortSignal }) => Promise<Response>>(
+    (body, options = {}) => fetch('/api/jobs', { method: 'POST', body, signal: options.signal }),
+  ),
+}))
 
 // PrimeVue components need the plugin's injected config to mount.
 config.global.plugins = [[PrimeVue, {}], ConfirmationService]

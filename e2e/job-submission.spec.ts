@@ -16,7 +16,8 @@ async function createProfile(page: Page, name: string) {
   const drawer = page.getByTestId('profiles-drawer')
   await drawer.locator('input[name="name"]').fill(name)
   await drawer.getByRole('button', { name: 'Create Profile' }).click()
-  await drawer.getByRole('button', { name: 'Close' }).click()
+  // Started from the Job bar, the drawer closes itself and the Job is back.
+  await expect(drawer).toBeHidden()
 }
 
 test('creates a Profile, selects it, processes, and downloads the result', async ({ page }) => {
