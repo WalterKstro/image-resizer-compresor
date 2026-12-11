@@ -268,7 +268,7 @@ describe('Job bar — progress and Job Result', () => {
     const result = bar().find('[data-testid="job-result"]')
     expect(result.text()).toContain('event.zip is ready')
     expect(result.text()).toContain('2 files in 1 Profile folder')
-    expect(result.find('.job-result-text').attributes('title')).toBe('Folders: web')
+    expect(result.find('[data-testid="result-folders"]').text()).toBe('Folders: web')
     expect(result.text()).toContain('Available until')
 
     // Downloading is the next step; running the same Job again is not.

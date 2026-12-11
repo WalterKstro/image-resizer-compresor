@@ -102,7 +102,7 @@ const resultContents = computed(() => {
 
 const resultFolders = computed(() =>
   resultInfo.value?.kind === 'ZIP'
-    ? `Folders: ${resultInfo.value.profileNames.join(', ')}`
+    ? `Folders: ${resultInfo.value.profileNames.join(' · ')}`
     : undefined,
 )
 
@@ -301,12 +301,19 @@ async function onSubmit() {
 
             <div v-else-if="isProcessed" ref="resultEl" class="job-result" data-testid="job-result">
               <i class="pi pi-check-circle job-result-icon" aria-hidden="true" />
-              <div class="job-result-text" :title="resultFolders">
+              <div class="job-result-text">
                 <strong class="job-result-title">{{ resultTitle }}</strong>
                 <span class="bar-muted">
                   <template v-if="resultContents">{{ resultContents }} · </template
                   >{{ availability }}
                 </span>
+                <span
+                  v-if="resultFolders"
+                  class="job-result-folders"
+                  data-testid="result-folders"
+                  :title="resultFolders"
+                  >{{ resultFolders }}</span
+                >
                 <span v-if="failureCount && failureCount > 0" class="job-result-warn">
                   {{ failureCount }} image/Profile
                   {{ failureCount === 1 ? 'combination' : 'combinations' }} failed — see
@@ -435,7 +442,7 @@ async function onSubmit() {
 }
 
 .filename-preview {
-  max-width: 26rem;
+  max-width: 22rem;
   font-family: var(--p-font-family-mono, ui-monospace, monospace);
   font-size: 0.75rem;
   color: var(--p-text-muted-color);
@@ -520,6 +527,21 @@ async function onSubmit() {
 .job-result-title {
   font-size: 1.0625rem;
   overflow-wrap: anywhere;
+}
+
+/* Up to two lines; the full list is in the tooltip when it doesn't fit. */
+.job-result-folders {
+  font-size: 0.8125rem;
+  color: var(--p-text-muted-color);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.job-result-text {
+  min-width: 12rem;
 }
 
 .job-result :deep(.p-button) {
