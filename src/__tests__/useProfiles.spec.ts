@@ -42,6 +42,32 @@ describe('useProfiles', () => {
     expect(profiles.value).toHaveLength(0)
   })
 
+  it.each(['a/b', '..', 'x*y'])(
+    'rejects the name %s, which would not be a plain folder name in the ZIP',
+    (name) => {
+      const { createProfile, profiles } = useProfiles()
+
+      expect(createProfile(validInput({ name })).ok).toBe(false)
+      expect(profiles.value).toHaveLength(0)
+    },
+  )
+
+  it('keeps names unique, ignoring case and surrounding spaces', () => {
+    const { createProfile, updateProfile } = useProfiles()
+    const web = createProfile(validInput({ name: 'Web' }))
+    const thumb = createProfile(validInput({ name: 'Thumb' }))
+    if (!web.ok || !thumb.ok) throw new Error('setup failed')
+
+    const twin = createProfile(validInput({ name: ' web ' }))
+    expect(twin).toEqual({
+      ok: false,
+      error: 'Another Profile is already called “Web”.',
+      field: 'name',
+    })
+    expect(updateProfile(thumb.profile.id, validInput({ name: 'WEB' })).ok).toBe(false)
+    expect(updateProfile(web.profile.id, validInput({ name: 'web' })).ok).toBe(true)
+  })
+
   it('rejects an unknown Fit Mode', () => {
     const { createProfile, profiles } = useProfiles()
 

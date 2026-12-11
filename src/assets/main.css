@@ -6,8 +6,7 @@
 
 body {
   margin: 0;
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   background: var(--p-content-background, #fff);
   color: var(--p-text-color, #1e1e1e);
   transition:
@@ -16,19 +15,15 @@ body {
 }
 
 #app {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 2rem 1rem 4rem;
+  --app-max-width: 76rem;
+  --app-gutter: clamp(1rem, 3vw, 2rem);
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
 }
 
-.theme-toggle {
-  position: fixed;
-  top: 1rem;
-  right: 1rem;
-  z-index: 10;
+::selection {
+  background: color-mix(in srgb, var(--p-primary-color) 30%, transparent);
 }
 
 .field {
@@ -43,6 +38,10 @@ body {
   font-size: 0.9rem;
 }
 
+.field-error {
+  color: var(--p-message-error-color, var(--p-red-500));
+}
+
 .slider-field {
   display: flex;
   align-items: center;
@@ -51,4 +50,13 @@ body {
 
 .slider-field .p-slider {
   flex: 1;
+}
+
+.slider-field .p-inputnumber {
+  flex: none;
+  width: 5.5rem;
+}
+
+.slider-field .p-inputnumber-input {
+  width: 100%;
 }

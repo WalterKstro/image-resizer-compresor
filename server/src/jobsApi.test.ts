@@ -38,6 +38,19 @@ describe('POST /api/jobs validation', () => {
     expect(response.status).toBe(400)
   })
 
+  it('rejects a filename prefix that would not be a plain filename, and says why', async () => {
+    for (const filenamePrefix of ['photos/event_', 'a\\b', 'what?', 'x:y']) {
+      const response = await fetch(`${baseUrl}/api/jobs`, {
+        method: 'POST',
+        body: buildJobForm({ filenamePrefix }),
+      })
+
+      expect(response.status).toBe(400)
+      const body = (await response.json()) as { error: string }
+      expect(body.error).toContain('can’t contain')
+    }
+  })
+
   it('accepts a bare filename prefix and appends the sequential number', async () => {
     const result = await submitAndAwaitResult(
       baseUrl,
@@ -50,6 +63,21 @@ describe('POST /api/jobs validation', () => {
 
     expect(result.filename).toBe('banner_event1.jpg')
   })
+
+  it.each(['a/b', '../../evil', '..', 'x:y'])(
+    'rejects the Profile name %s, which would not be a plain folder name in the ZIP',
+    async (name) => {
+      const response = await fetch(`${baseUrl}/api/jobs`, {
+        method: 'POST',
+        body: buildJobForm({
+          profiles: [{ name, width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
+        }),
+      })
+
+      expect(response.status).toBe(400)
+      expect((await response.json()).error).toMatch(/Profile name/)
+    },
+  )
 
   it('rejects a Job submitted with no Profiles', async () => {
     const response = await fetch(`${baseUrl}/api/jobs`, {

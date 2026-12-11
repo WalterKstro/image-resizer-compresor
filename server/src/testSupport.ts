@@ -24,19 +24,25 @@ export function buildJobForm(overrides: JobFormOverrides = {}): FormData {
   form.append(
     'profiles',
     JSON.stringify(
-      overrides.profiles ??
-        [{ name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
+      overrides.profiles ?? [
+        { name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 },
+      ],
     ),
   )
   form.append('filenamePrefix', overrides.filenamePrefix ?? 'banner_event_')
-  const images = overrides.images ?? [{ blob: new Blob([new Uint8Array([0])]), filename: 'photo.jpg' }]
+  const images = overrides.images ?? [
+    { blob: new Blob([new Uint8Array([0])]), filename: 'photo.jpg' },
+  ]
   for (const image of images) {
     form.append('images', image.blob, image.filename)
   }
   return form
 }
 
-export async function submitJob(baseUrl: string, form: FormData): Promise<{ status: number; jobId?: string }> {
+export async function submitJob(
+  baseUrl: string,
+  form: FormData,
+): Promise<{ status: number; jobId?: string }> {
   const response = await fetch(`${baseUrl}/api/jobs`, { method: 'POST', body: form })
   if (response.status !== 202) return { status: response.status }
   const body = (await response.json()) as { jobId: string }
@@ -59,10 +65,10 @@ export async function awaitJobEnd(baseUrl: string, jobId: string) {
   let body: Awaited<ReturnType<typeof pollJobStatus>>
   do {
     body = await pollJobStatus(baseUrl, jobId)
-    if (body.status !== 'completed' && body.status !== 'failed') {
+    if (!['completed', 'failed', 'cancelled'].includes(body.status)) {
       await new Promise((resolve) => setTimeout(resolve, 5))
     }
-  } while (body.status !== 'completed' && body.status !== 'failed')
+  } while (!['completed', 'failed', 'cancelled'].includes(body.status))
   return body
 }
 
@@ -74,7 +80,10 @@ export interface DownloadedJobResult {
 
 // Submits a Job, waits for it to complete, and downloads its Job Result as
 // served: the output image itself for one image × one Profile, else a ZIP.
-export async function submitAndAwaitResult(baseUrl: string, form: FormData): Promise<DownloadedJobResult> {
+export async function submitAndAwaitResult(
+  baseUrl: string,
+  form: FormData,
+): Promise<DownloadedJobResult> {
   const { status, jobId } = await submitJob(baseUrl, form)
   if (status !== 202 || !jobId) {
     throw new Error(`expected Job submission to succeed with 202, got ${status}`)
@@ -108,5 +117,7 @@ export async function pngBuffer(
   height: number,
   background: { r: number; g: number; b: number } = { r: 255, g: 0, b: 0 },
 ): Promise<Buffer> {
-  return sharp({ create: { width, height, channels: 3, background } }).png().toBuffer()
+  return sharp({ create: { width, height, channels: 3, background } })
+    .png()
+    .toBuffer()
 }

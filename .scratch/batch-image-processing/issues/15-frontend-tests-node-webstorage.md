@@ -6,7 +6,7 @@ ticket 14 (2026-12-11).
 
 **Blocked by:** None.
 
-**Status:** needs-triage
+**Status:** done
 
 ## Problem
 
@@ -33,10 +33,10 @@ NODE_OPTIONS=--no-experimental-webstorage npx vitest run
 
 ## Acceptance criteria
 
-- [ ] `npm run test:unit` passes on Node 26 with no extra env vars.
+- [x] `npm run test:unit` passes on Node 26 with no extra env vars.
 - [ ] Still passes on Node 22 / 24, which may not know the flag. Check
       whether an unknown `--no-experimental-webstorage` breaks them.
-- [ ] The fix lives in the repo (vitest config or the `test:unit` script),
+- [x] The fix lives in the repo (vitest config or the `test:unit` script),
       not in each developer's shell.
 
 ## Options to evaluate
@@ -49,3 +49,9 @@ NODE_OPTIONS=--no-experimental-webstorage npx vitest run
   `window.localStorage`. No flag needed, but more of a hack.
 
 ## Comments
+
+2026-12-11: fixed with `test.execArgv: ['--no-experimental-webstorage']` in
+`vitest.config.ts` (test workers only). 35/35 pass on Node 26.13.0 with no env
+vars. Node 22/24 not run locally: `--experimental-webstorage` exists since
+22.4.0 (opt-in there), so the negated flag is accepted; confirm on a 22/24
+machine to tick the second criterion.

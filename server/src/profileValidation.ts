@@ -1,4 +1,5 @@
 import { validateProfileConfig } from './profileSchema.js'
+import { profileNameError } from './filenamePrefix.js'
 import type { NamedProfile } from './jobResult.js'
 
 export function validateProfiles(profiles: unknown): string | null {
@@ -9,8 +10,9 @@ export function validateProfiles(profiles: unknown): string | null {
   const namedProfiles = profiles as NamedProfile[]
 
   for (const profile of namedProfiles) {
-    if (typeof profile.name !== 'string' || profile.name.trim().length === 0) {
-      return 'each Profile must have a name'
+    const nameError = profileNameError(profile.name)
+    if (nameError) {
+      return nameError
     }
     const configError = validateProfileConfig(profile)
     if (configError) {

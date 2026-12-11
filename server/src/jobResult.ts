@@ -50,12 +50,27 @@ function renderFailuresReport(failures: Failure[]): string {
   return failures.map((f) => `${f.image} / ${f.profile}: ${f.reason}`).join('\n') + '\n'
 }
 
+export class JobCancelledError extends Error {
+  constructor() {
+    super('Job cancelled')
+    this.name = 'JobCancelledError'
+  }
+}
+
+// `signal`: checked before every image/Profile pair; once aborted the build
+// stops there and rejects with JobCancelledError.
 export async function buildJobResult(
   images: JobImage[],
   profiles: NamedProfile[],
   filenamePrefix: string,
   onProgress: (done: number) => void = () => {},
+  signal?: AbortSignal,
 ): Promise<JobRun> {
+  const checkCancelled = () => {
+    if (signal?.aborted) throw new JobCancelledError()
+  }
+  checkCancelled()
+
   if (images.length === 1 && profiles.length === 1) {
     return buildSingleFileResult(images[0]!, profiles[0]!, filenamePrefix, onProgress)
   }
@@ -74,12 +89,18 @@ export async function buildJobResult(
     const folder = zip.folder(folderName)!
 
     for (const [index, image] of images.entries()) {
+      checkCancelled()
       const sequenceNumber = index + 1
       const outcome = await processPair(image, profile)
       if ('failure' in outcome) {
         failures.push(outcome.failure)
       } else {
-        const filename = renderFilename(filenamePrefix, sequenceNumber, images.length, profile.format)
+        const filename = renderFilename(
+          filenamePrefix,
+          sequenceNumber,
+          images.length,
+          profile.format,
+        )
         folder.file(filename, outcome.output)
       }
       done++

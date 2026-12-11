@@ -19,3 +19,17 @@ export function profileBadges(config: ProfileConfig): ProfileBadges {
     fit: fitModeLabel(config.fit),
   }
 }
+
+// The full one-line description of a Profile, for the Job bar's chip tooltip.
+// Unlike the badges it spells out quality and names the Pad Colour.
+export function profileDetails(config: ProfileConfig): string {
+  const badges = profileBadges(config)
+  const fit = config.fit === 'pad' ? `${badges.fit} ${config.padColor ?? '#ffffff'}` : badges.fit
+  // The 0–100 dial is JPEG/WebP/AVIF quality, but PNG compression effort
+  // (server/src/imageProcessing.ts).
+  const dial =
+    config.format === 'png'
+      ? `lossless, effort ${config.compressionLevel}`
+      : `quality ${config.compressionLevel}`
+  return `${badges.dimensions} · ${fit} · ${badges.format} · ${dial}`
+}

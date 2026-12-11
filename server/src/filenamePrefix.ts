@@ -11,8 +11,37 @@ const EXTENSION_BY_FORMAT: Record<string, string> = {
   avif: 'avif',
 }
 
+// Characters no output filename may hold: path separators would create
+// folders inside the ZIP (or escape it), and the rest are reserved on Windows,
+// where the ZIP may be unpacked. Control characters are refused too.
+const FORBIDDEN_CHARACTERS = /[/\\:*?"<>|]/
+const hasControlCharacter = (text: string) => [...text].some((char) => char.charCodeAt(0) < 0x20)
+
+// Why a Filename Prefix can't be used, in words shown to the user, or null
+// when it can.
+export function filenamePrefixError(filenamePrefix: unknown): string | null {
+  if (typeof filenamePrefix !== 'string' || filenamePrefix.trim().length === 0) {
+    return 'Type a filename prefix.'
+  }
+  if (FORBIDDEN_CHARACTERS.test(filenamePrefix) || hasControlCharacter(filenamePrefix)) {
+    return 'The filename prefix can’t contain / \\ : * ? " < > |'
+  }
+  return null
+}
+
+// A Profile's name becomes its folder inside the ZIP (jobResult.ts), so it
+// follows the same rule as the prefix, and can't be "." or "..".
+export function profileNameError(name: unknown): string | null {
+  if (typeof name !== 'string' || name.trim().length === 0) return 'Give the Profile a name.'
+  if (FORBIDDEN_CHARACTERS.test(name) || hasControlCharacter(name)) {
+    return 'A Profile name can’t contain / \\ : * ? " < > |'
+  }
+  if (name.trim() === '.' || name.trim() === '..') return 'A Profile name can’t be “.” or “..”.'
+  return null
+}
+
 export function isValidFilenamePrefix(filenamePrefix: unknown): filenamePrefix is string {
-  return typeof filenamePrefix === 'string' && filenamePrefix.trim().length > 0
+  return filenamePrefixError(filenamePrefix) === null
 }
 
 export function renderFilename(

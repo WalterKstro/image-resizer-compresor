@@ -54,6 +54,28 @@ describe('Job progress reporting', () => {
 })
 
 describe('Job result retention', () => {
+  it('tells the client until when a finished Job Result stays downloadable', async () => {
+    const retentionMs = 60_000
+    const { server, baseUrl } = await startTestServer(createApp({ retentionMs }))
+
+    try {
+      const image = await pngBuffer(10, 10)
+      const { jobId } = await submitJob(
+        baseUrl,
+        buildJobForm({ images: [{ blob: new Blob([image]), filename: 'a.png' }] }),
+      )
+
+      let body = await pollJobStatus(baseUrl, jobId!)
+      while (body.status !== 'completed') body = await pollJobStatus(baseUrl, jobId!)
+
+      const expiresAt = Date.parse((body as { expiresAt?: string }).expiresAt ?? '')
+      expect(expiresAt - Date.now()).toBeGreaterThan(retentionMs - 5_000)
+      expect(expiresAt - Date.now()).toBeLessThanOrEqual(retentionMs)
+    } finally {
+      server.close()
+    }
+  })
+
   it('makes results unavailable after the configured retention window elapses', async () => {
     const { server, baseUrl } = await startTestServer(createApp({ retentionMs: 30 }))
 
