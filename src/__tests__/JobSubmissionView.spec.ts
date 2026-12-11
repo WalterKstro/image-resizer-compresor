@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import JobSubmissionView from '../components/JobSubmissionView.vue'
+import App from '../App.vue'
 import { __resetProfilesForTests, useProfiles } from '../composables/useProfiles'
 import type { ProfileInput } from '../types/profile'
 
@@ -22,8 +23,12 @@ function seed(name: string, overrides: Partial<ProfileInput> = {}) {
 let wrapper: VueWrapper
 
 async function openCreateDialog() {
-  wrapper = mount(JobSubmissionView)
-  await wrapper.find('button.new-profile-button').trigger('click')
+  wrapper = mount(App)
+  const profilesButton = wrapper
+    .find('header')
+    .findAll('button')
+    .find((b) => b.text().includes('Profiles'))!
+  await profilesButton.trigger('click')
   await wrapper.vm.$nextTick()
   return document.body.querySelector('[data-testid="profile-form"]')!
 }
@@ -38,15 +43,11 @@ describe('JobSubmissionView — the single Profile create/edit dialog', () => {
     wrapper?.unmount()
   })
 
-  it('has no inline or empty-state create form — only the New Profile button below Submit Job opens one', () => {
-    wrapper = mount(JobSubmissionView)
+  it('has no inline create form — only the header Profiles button opens one', () => {
+    wrapper = mount(App)
 
     expect(wrapper.find('input[name="name"]').exists()).toBe(false)
     expect(document.body.querySelector('[data-testid="profile-form"]')).toBeNull()
-
-    const newProfileButton = wrapper.find('button.new-profile-button')
-    expect(newProfileButton.exists()).toBe(true)
-    expect(newProfileButton.text()).toContain('New Profile')
   })
 
   it('creates a Profile through the New Profile dialog and auto-selects it for this Job', async () => {

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { renderFilename } from '@shared/filenamePrefix'
 import ProfileSelector from './ProfileSelector.vue'
 import ProfileForm from './ProfileForm.vue'
+import ImageTray from './ImageTray.vue'
 import { useProfiles } from '../composables/useProfiles'
 import { useJobSubmission } from '../composables/useJobSubmission'
-import type { Profile, ProfileInput } from '../types/profile'
+import { useProfilesPanel } from '../composables/useProfilesPanel'
+import type { ProfileInput } from '../types/profile'
 
 const { profiles, createProfile, updateProfile } = useProfiles()
 const { uiStatus, error, progress, failureCount, submit } = useJobSubmission()
@@ -30,39 +32,32 @@ const filenamePreview = computed(() => {
 })
 
 // --- New / Edit Profile dialog ---------------------------------------------
-// The single place Profiles are created or edited across the app: a generic
-// "New Profile" button below Submit Job and the per-card edit (pencil) in
-// ProfileSelector both open this same modal.
+// Opened from the header's Profiles button and from a card's edit (pencil),
+// both through the shared panel state.
 
-const dialogOpen = ref(false)
-const dialogEditingId = ref<string | null>(null)
-const dialogInitialValue = ref<ProfileInput | null>(null)
+const panel = useProfilesPanel()
 const dialogError = ref<string | null>(null)
 
-function openCreateDialog() {
-  dialogEditingId.value = null
-  dialogInitialValue.value = null
-  dialogError.value = null
-  dialogOpen.value = true
-}
+const dialogOpen = computed({
+  get: () => panel.isOpen.value,
+  set: (open) => {
+    if (!open) closeDialog()
+  },
+})
 
-function openEditDialog(profile: Profile) {
-  dialogEditingId.value = profile.id
-  dialogInitialValue.value = profile
+watch(panel.isOpen, () => {
   dialogError.value = null
-  dialogOpen.value = true
-}
+})
 
 function closeDialog() {
-  dialogOpen.value = false
-  dialogEditingId.value = null
-  dialogInitialValue.value = null
+  panel.close()
   dialogError.value = null
 }
 
 function onDialogSubmit(input: ProfileInput) {
-  if (dialogEditingId.value) {
-    const result = updateProfile(dialogEditingId.value, input)
+  const editing = panel.editing.value
+  if (editing) {
+    const result = updateProfile(editing.id, input)
     if (!result.ok) {
       dialogError.value = result.error
       return
@@ -87,18 +82,6 @@ const progressPercent = computed(() =>
     : 0,
 )
 
-function onFilesSelect(event: { files: File[] }) {
-  files.value = event.files
-}
-
-function onFilesRemove(event: { files: File[] }) {
-  files.value = event.files
-}
-
-function onFilesClear() {
-  files.value = []
-}
-
 async function onSubmit() {
   await submit({
     files: files.value,
@@ -109,103 +92,81 @@ async function onSubmit() {
 </script>
 
 <template>
-  <form @submit.prevent="onSubmit">
-    <fieldset class="reset-fieldset" :disabled="isBusy">
-      <div class="field">
-        <label>Images</label>
-        <FileUpload
-          :multiple="true"
-          accept="image/*"
-          custom-upload
-          :auto="false"
-          :show-upload-button="false"
-          :show-cancel-button="false"
-          choose-label="Select images"
-          :pt="{ input: { name: 'images', 'data-testid': 'job-file-input' } }"
-          @select="onFilesSelect"
-          @remove="onFilesRemove"
-          @clear="onFilesClear"
+  <form class="job" @submit.prevent="onSubmit">
+    <main class="job-canvas">
+      <ImageTray v-model:files="files" :disabled="isBusy" />
+    </main>
+
+    <footer class="job-bar" data-testid="job-bar">
+      <div class="job-bar-inner">
+        <fieldset class="reset-fieldset" :disabled="isBusy">
+          <div class="field">
+            <label>Profiles</label>
+            <ProfileSelector
+              v-model:selected-profile-ids="selectedProfileIds"
+              :disabled="isBusy"
+              @edit="panel.openEdit"
+            />
+          </div>
+
+          <div class="field">
+            <label for="job-filename-prefix">Filename prefix</label>
+            <InputText
+              id="job-filename-prefix"
+              name="filenamePrefix"
+              v-model="filenamePrefix"
+              placeholder="banner_event_"
+              aria-describedby="job-filename-prefix-help"
+            />
+            <small id="job-filename-prefix-help" class="field-help">
+              A sequential number is appended automatically.
+              <span v-if="filenamePreview" class="filename-preview" data-testid="filename-preview">
+                → {{ filenamePreview }}
+              </span>
+            </small>
+          </div>
+        </fieldset>
+
+        <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
+
+        <ProgressBar
+          v-if="uiStatus === 'processing' && progress"
+          class="job-progress"
+          :value="progressPercent"
         >
-          <template #empty>
-            <span>Drag images here, or use Select images.</span>
-          </template>
-        </FileUpload>
-      </div>
+          {{ progress.done }} of {{ progress.total }} done
+        </ProgressBar>
 
-      <div class="field">
-        <label>Profiles</label>
-        <ProfileSelector
-          v-model:selected-profile-ids="selectedProfileIds"
+        <div v-if="uiStatus === 'completed'" class="job-result">
+          <Message severity="success" :closable="false">
+            Job complete — your download should start automatically.
+          </Message>
+          <Message v-if="failureCount && failureCount > 0" severity="warn" :closable="false">
+            {{ failureCount }} image/Profile
+            {{ failureCount === 1 ? 'combination' : 'combinations' }} failed — see _failures.txt in
+            the download for details.
+          </Message>
+        </div>
+
+        <Button
+          type="submit"
           :disabled="isBusy"
-          @edit="openEditDialog"
+          :label="uiStatus === 'processing' ? 'Processing…' : 'Process'"
         />
       </div>
-
-      <div class="field">
-        <label for="job-filename-prefix">Filename prefix</label>
-        <InputText
-          id="job-filename-prefix"
-          name="filenamePrefix"
-          v-model="filenamePrefix"
-          placeholder="banner_event_"
-          aria-describedby="job-filename-prefix-help"
-        />
-        <small id="job-filename-prefix-help" class="field-help">
-          A sequential number is appended automatically.
-          <span v-if="filenamePreview" class="filename-preview" data-testid="filename-preview">
-            → {{ filenamePreview }}
-          </span>
-        </small>
-      </div>
-    </fieldset>
-
-    <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
-
-    <Button
-      type="submit"
-      :disabled="isBusy"
-      :label="uiStatus === 'processing' ? 'Processing…' : 'Submit Job'"
-    />
+    </footer>
   </form>
-
-  <Button
-    type="button"
-    label="New Profile"
-    icon="pi pi-plus"
-    severity="secondary"
-    class="new-profile-button"
-    :disabled="isBusy"
-    @click="openCreateDialog"
-  />
-
-  <ProgressBar
-    v-if="uiStatus === 'processing' && progress"
-    class="job-progress"
-    :value="progressPercent"
-  >
-    {{ progress.done }} of {{ progress.total }} done
-  </ProgressBar>
-
-  <div v-if="uiStatus === 'completed'" class="job-result">
-    <Message severity="success" :closable="false">
-      Job complete — your download should start automatically.
-    </Message>
-    <Message v-if="failureCount && failureCount > 0" severity="warn" :closable="false">
-      {{ failureCount }} image/Profile {{ failureCount === 1 ? 'combination' : 'combinations' }} failed
-      — see _failures.txt in the download for details.
-    </Message>
-  </div>
 
   <Dialog
     v-model:visible="dialogOpen"
     modal
-    :header="dialogEditingId ? 'Edit Profile' : 'New Profile'"
+    :header="panel.editing.value ? 'Edit Profile' : 'New Profile'"
     :style="{ width: '30rem' }"
   >
     <ProfileForm
-      :initial-value="dialogInitialValue"
+      :initial-value="panel.editing.value"
       :error="dialogError"
-      :submit-label="dialogEditingId ? 'Save' : 'Create Profile'"
+      :submit-label="panel.editing.value ? 'Save' : 'Create Profile'"
       :show-cancel="true"
       @submit="onDialogSubmit"
       @cancel="closeDialog"
@@ -221,8 +182,36 @@ async function onSubmit() {
   min-width: 0;
 }
 
-.new-profile-button {
-  margin-top: 0.75rem;
+.job {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.job-canvas {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--app-max-width);
+  margin: 0 auto;
+  padding: 0.5rem var(--app-gutter) 2rem;
+}
+
+.job-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--p-content-background);
+  border-top: 1px solid var(--p-content-border-color);
+  box-shadow: 0 -6px 16px -12px rgb(0 0 0 / 0.25);
+}
+
+.job-bar-inner {
+  width: 100%;
+  max-width: var(--app-max-width);
+  margin: 0 auto;
+  padding: 1rem var(--app-gutter);
 }
 
 .field-help {

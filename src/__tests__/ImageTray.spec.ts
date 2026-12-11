@@ -1,0 +1,113 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount, type VueWrapper } from '@vue/test-utils'
+import ImageTray from '../components/ImageTray.vue'
+
+let wrapper: VueWrapper
+
+function mountTray(files: File[] = []) {
+  wrapper = mount(ImageTray, {
+    props: {
+      files,
+      'onUpdate:files': (next: File[]) => wrapper.setProps({ files: next }),
+    },
+  })
+  return wrapper
+}
+
+async function chooseFiles(files: File[]) {
+  const input = wrapper.find('[data-testid="job-file-input"]')
+  Object.defineProperty(input.element, 'files', { value: files, configurable: true })
+  await input.trigger('change')
+}
+
+const png = (name: string, size = 1024) =>
+  new File([new Uint8Array(size)], name, { type: 'image/png' })
+
+describe('ImageTray', () => {
+  beforeEach(() => {
+    let n = 0
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, {
+        createObjectURL: vi.fn<(file: Blob) => string>(() => `blob:thumb-${++n}`),
+        revokeObjectURL: vi.fn<(url: string) => void>(),
+      }),
+    )
+  })
+
+  afterEach(() => {
+    wrapper?.unmount()
+    vi.unstubAllGlobals()
+  })
+
+  it('invites a drop when empty, with the picker behind it', () => {
+    mountTray()
+
+    expect(wrapper.text()).toContain('Drop images here')
+    const input = wrapper.find('[data-testid="job-file-input"]')
+    expect(input.attributes('type')).toBe('file')
+    expect(input.attributes('multiple')).toBeDefined()
+    expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(0)
+  })
+
+  it('shows a thumbnail per chosen image with the count and total size', async () => {
+    mountTray()
+    await chooseFiles([png('a.png', 2048), png('b.png', 2048)])
+
+    const thumbs = wrapper.findAll('[data-testid="image-thumb"]')
+    expect(thumbs).toHaveLength(2)
+    expect(thumbs[0]!.find('img').attributes('src')).toMatch(/^blob:/)
+    expect(wrapper.text()).toContain('2 images · 4 KB')
+    expect(wrapper.text()).not.toContain('Drop images here')
+  })
+
+  it('adds to the images already chosen instead of replacing them', async () => {
+    mountTray([png('a.png')])
+    await chooseFiles([png('b.png')])
+
+    expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(2)
+  })
+
+  it('removes one image, or all of them', async () => {
+    mountTray([png('a.png'), png('b.png'), png('c.png')])
+
+    await wrapper.find('[aria-label="Remove a.png"]').trigger('click')
+    expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(2)
+    expect(URL.revokeObjectURL).toHaveBeenCalled()
+
+    await wrapper.find('[data-testid="clear-images"]').trigger('click')
+    expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(0)
+  })
+
+  it('shows a HEIC image as a named card instead of a broken preview', () => {
+    mountTray([new File([], 'IMG_0042.HEIC', { type: '' })])
+
+    const thumb = wrapper.find('[data-testid="image-thumb"]')
+    expect(thumb.find('img').exists()).toBe(false)
+    expect(thumb.text()).toContain('IMG_0042.HEIC')
+    expect(thumb.text()).toContain('HEIC')
+  })
+
+  it('accepts images dropped onto the window', async () => {
+    mountTray()
+
+    const drop = new Event('drop', { bubbles: true, cancelable: true }) as DragEvent
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [png('dropped.png')] } })
+    window.dispatchEvent(drop)
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(1)
+  })
+
+  it('ignores drops and hides remove controls while disabled', async () => {
+    mountTray([png('a.png')])
+    await wrapper.setProps({ disabled: true })
+
+    expect(wrapper.find('[aria-label="Remove a.png"]').exists()).toBe(false)
+    const drop = new Event('drop', { bubbles: true, cancelable: true }) as DragEvent
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [png('b.png')] } })
+    window.dispatchEvent(drop)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(1)
+  })
+})
