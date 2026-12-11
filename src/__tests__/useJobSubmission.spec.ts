@@ -269,6 +269,44 @@ describe('useJobSubmission — surviving a reload', () => {
     await vi.waitFor(() => expect(reloaded.uiStatus.value).toBe('completed'), { timeout: 2500 })
   })
 
+  it('lets a Job submitted meanwhile win over the one being resumed', async () => {
+    localStorage.setItem('image-resizer:last-job', JSON.stringify({ jobId: 'job-old', info }))
+    let releaseOld!: () => void
+    const oldAnswered = new Promise<void>((resolve) => (releaseOld = resolve))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
+        if (init?.method === 'POST') return Response.json({ jobId: 'job-new' }, { status: 202 })
+        if (url.endsWith('job-old')) {
+          await oldAnswered
+          return Response.json({
+            status: 'completed',
+            progress: { done: 1, total: 1 },
+            failureCount: 0,
+          })
+        }
+        return Response.json({ status: 'processing', progress: { done: 0, total: 1 } })
+      }),
+    )
+
+    const job = useJobSubmission()
+    const resuming = job.resume()
+    await job.submit(
+      {
+        files: [new File([new Uint8Array([1])], 'a.png', { type: 'image/png' })],
+        profiles: [profile],
+        filenamePrefix: 'event_',
+      },
+      info,
+    )
+    releaseOld()
+    await resuming
+
+    expect(job.jobId.value).toBe('job-new')
+    expect(job.uiStatus.value).toBe('processing')
+    job.reset() // stop following job-new, so its polling can't leak into later tests
+  })
+
   it('forgets a Job the server no longer has', async () => {
     localStorage.setItem('image-resizer:last-job', JSON.stringify({ jobId: 'job-9', info }))
     stubStatuses(404)
@@ -347,6 +385,37 @@ describe('useJobSubmission — cancelling', () => {
 
     await job.cancel()
     await submitting
+
+    expect(job.uiStatus.value).toBe('idle')
+    expect(job.error.value).toBeNull()
+  })
+
+  it('cancels the Job on the server when the upload was cancelled just as it was accepted', async () => {
+    let releaseBody!: () => void
+    const bodyArrived = new Promise<void>((resolve) => (releaseBody = resolve))
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+      async (_url, init) => {
+        if (init?.method === 'DELETE') return Response.json({ status: 'cancelled' })
+        // Headers are in; the body is still on its way when Cancel is pressed.
+        const response = Response.json({ jobId: 'job-8' }, { status: 202 })
+        const json = response.json.bind(response)
+        response.json = async () => {
+          await bodyArrived
+          if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+          return json()
+        }
+        return response
+      },
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const job = useJobSubmission()
+    const submitting = job.submit(params())
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    await job.cancel()
+    releaseBody()
+    await submitting
+    await flushPromises()
 
     expect(job.uiStatus.value).toBe('idle')
     expect(job.error.value).toBeNull()

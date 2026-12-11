@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, useId, watch } from 'vue'
 import ProfileFields from './ProfileFields.vue'
+import { profileNameError } from '@shared/filenamePrefix'
 import {
   emptyProfileConfig,
   isValidPadColor,
@@ -59,7 +60,8 @@ const isPixelCount = (value: unknown) =>
 
 function checkFields(): FieldErrors {
   const errors: FieldErrors = {}
-  if (name.value.trim() === '') errors.name = 'Give the Profile a name.'
+  const nameProblem = profileNameError(name.value)
+  if (nameProblem) errors.name = nameProblem
   if (!isPixelCount(config.value.width)) errors.width = 'Use a whole number of pixels, 1 or more.'
   if (!isPixelCount(config.value.height)) errors.height = 'Use a whole number of pixels, 1 or more.'
   if (config.value.fit === 'pad' && !isValidPadColor(config.value.padColor ?? '')) {

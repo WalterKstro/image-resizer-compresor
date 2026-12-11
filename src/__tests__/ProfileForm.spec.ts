@@ -74,6 +74,15 @@ describe('ProfileForm — field errors', () => {
     expect(wrapper.text()).not.toContain('Give the Profile a name.')
   })
 
+  it('flags a name that can’t be a folder name, under the field', async () => {
+    const wrapper = mount(ProfileForm, { props: { initialValue: { ...SAVED, name: 'web/large' } } })
+
+    await wrapper.find('[data-testid="profile-form"]').trigger('submit.prevent')
+
+    expect(wrapper.emitted('submit')).toBeUndefined()
+    expect(wrapper.text()).toContain('A Profile name can’t contain / \\ : * ? " < > |')
+  })
+
   it('flags an empty width under the width field', async () => {
     const wrapper = mount(ProfileForm, { props: { initialValue: SAVED } })
 

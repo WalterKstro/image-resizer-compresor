@@ -139,10 +139,12 @@ function carriesFiles(event: DragEvent) {
   return event.dataTransfer?.types ? [...event.dataTransfer.types].includes('Files') : true
 }
 
+// Always claim a file drag, even while disabled: otherwise the browser opens
+// the dropped file in this tab and the Job on screen is lost.
 function onDragOver(event: DragEvent) {
-  if (props.disabled || !carriesFiles(event)) return
+  if (!carriesFiles(event)) return
   event.preventDefault()
-  isDragging.value = true
+  if (!props.disabled) isDragging.value = true
 }
 
 function onDragLeave(event: DragEvent) {

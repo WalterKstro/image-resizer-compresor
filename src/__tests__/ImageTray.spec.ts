@@ -123,6 +123,18 @@ describe('ImageTray', () => {
     expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(1)
   })
 
+  it('still stops the browser from opening a file dragged over it while disabled', async () => {
+    mountTray([png('a.png')])
+    await wrapper.setProps({ disabled: true })
+
+    const over = new Event('dragover', { bubbles: true, cancelable: true }) as DragEvent
+    Object.defineProperty(over, 'dataTransfer', { value: { types: ['Files'] } })
+    window.dispatchEvent(over)
+
+    expect(over.defaultPrevented).toBe(true)
+    expect(wrapper.find('.image-tray').attributes('data-dragging')).toBe('false')
+  })
+
   it('keeps its controls in place while disabled, so nothing jumps', async () => {
     mountTray([png('a.png')])
     await wrapper.setProps({ disabled: true })

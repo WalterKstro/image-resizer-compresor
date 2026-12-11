@@ -42,6 +42,16 @@ describe('useProfiles', () => {
     expect(profiles.value).toHaveLength(0)
   })
 
+  it.each(['a/b', '..', 'x*y'])(
+    'rejects the name %s, which would not be a plain folder name in the ZIP',
+    (name) => {
+      const { createProfile, profiles } = useProfiles()
+
+      expect(createProfile(validInput({ name })).ok).toBe(false)
+      expect(profiles.value).toHaveLength(0)
+    },
+  )
+
   it('rejects an unknown Fit Mode', () => {
     const { createProfile, profiles } = useProfiles()
 

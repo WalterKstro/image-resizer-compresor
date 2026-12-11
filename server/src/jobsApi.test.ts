@@ -64,6 +64,21 @@ describe('POST /api/jobs validation', () => {
     expect(result.filename).toBe('banner_event1.jpg')
   })
 
+  it.each(['a/b', '../../evil', '..', 'x:y'])(
+    'rejects the Profile name %s, which would not be a plain folder name in the ZIP',
+    async (name) => {
+      const response = await fetch(`${baseUrl}/api/jobs`, {
+        method: 'POST',
+        body: buildJobForm({
+          profiles: [{ name, width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
+        }),
+      })
+
+      expect(response.status).toBe(400)
+      expect((await response.json()).error).toMatch(/Profile name/)
+    },
+  )
+
   it('rejects a Job submitted with no Profiles', async () => {
     const response = await fetch(`${baseUrl}/api/jobs`, {
       method: 'POST',

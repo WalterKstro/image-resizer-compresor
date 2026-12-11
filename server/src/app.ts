@@ -75,10 +75,18 @@ export function createApp(options: CreateAppOptions = {}): Express {
       return
     }
 
+    // The client cancels an upload by aborting it. If that happens after the
+    // body was read, it never learns the jobId and can't DELETE the Job, so
+    // a Job whose 202 didn't reach the client is cancelled here.
+    if (req.socket.destroyed) return
+
     const images = files.map((file) => ({ buffer: file.buffer, filename: file.originalname }))
     const cardinality = images.length * profiles.length
     const job = startJob(cardinality, retentionMs)
 
+    res.on('close', () => {
+      if (!res.writableFinished) cancelJob(job.id)
+    })
     res.status(202).json({ jobId: job.id })
 
     void runJob(job, images, profiles, filenamePrefix)
@@ -107,11 +115,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
       return
     }
     if (!cancelJob(job.id)) {
-      res
-        .status(409)
-        .json({
-          error: `The Job already ${job.status === 'cancelled' ? 'was cancelled' : 'finished'}.`,
-        })
+      res.status(409).json({
+        error: `The Job already ${job.status === 'cancelled' ? 'was cancelled' : 'finished'}.`,
+      })
       return
     }
     res.json({ status: 'cancelled', progress: job.progress })

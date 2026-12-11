@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { profileNameError } from '@shared/filenamePrefix'
 import {
   isFitMode,
   normalizeProfileConfig,
@@ -86,10 +87,7 @@ export function useProfiles() {
   }
 
   function validate(input: ProfileInput): string | null {
-    if (input.name.trim().length === 0) {
-      return 'Profile name is required.'
-    }
-    return validateProfileConfig(input)
+    return profileNameError(input.name) ?? validateProfileConfig(input)
   }
 
   function createProfile(input: ProfileInput): CreateResult {

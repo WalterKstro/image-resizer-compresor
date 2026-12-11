@@ -234,9 +234,15 @@ export function useJobSubmission() {
   // After a reload: pick the last Job back up. A finished one shows its
   // result (no second automatic download); one still running is followed to
   // the end; one the server no longer has is forgotten.
+  // Bumped by every submit: a resume still waiting on the network must not
+  // overwrite a Job the user started meanwhile.
+  let generation = 0
+
   async function resume(): Promise<void> {
     const stored = loadLastJob()
     if (!stored) return
+    const startedAt = generation
+    const superseded = () => cancelled || generation !== startedAt
 
     let response: Response
     try {
@@ -244,13 +250,14 @@ export function useJobSubmission() {
     } catch {
       return
     }
-    if (cancelled) return
+    if (superseded()) return
     if (!response.ok) {
       clearLastJob()
       return
     }
 
     const body = (await response.json()) as JobStatusResponse
+    if (superseded()) return
     if (body.status === 'failed' || body.status === 'cancelled') {
       clearLastJob()
       return
@@ -291,6 +298,7 @@ export function useJobSubmission() {
   }
 
   async function submit(params: SubmitParams, info?: JobResultInfo): Promise<void> {
+    generation++
     reset()
 
     if (!isValidFilenamePrefix(params.filenamePrefix)) {
@@ -322,31 +330,34 @@ export function useJobSubmission() {
     }
 
     uploadAbort = new AbortController()
-    let response: Response
+    const { signal } = uploadAbort
+    let body: { jobId: string }
+    // The body read sits in the same try: Cancel can land after the headers
+    // arrived but before the body did, and then the read is what rejects.
     try {
-      response = await fetch('/api/jobs', {
-        method: 'POST',
-        body: formData,
-        signal: uploadAbort.signal,
-      })
-    } catch {
-      if (uploadAbort.signal.aborted) {
+      const response = await fetch('/api/jobs', { method: 'POST', body: formData, signal })
+      if (!response.ok) {
+        const failure = (await response.json().catch(() => ({}))) as { error?: string }
+        error.value = failure.error ?? 'Failed to submit the Job.'
         uiStatus.value = 'idle'
         return
       }
-      error.value = 'Could not reach the server. Check your connection and try again.'
+      body = (await response.json()) as { jobId: string }
+    } catch {
+      if (!signal.aborted) {
+        error.value = 'Could not reach the server. Check your connection and try again.'
+      }
       uiStatus.value = 'idle'
       return
     }
 
-    if (!response.ok) {
-      const body = (await response.json().catch(() => ({}))) as { error?: string }
-      error.value = body.error ?? 'Failed to submit the Job.'
+    // Cancelled after the server accepted the Job: stop it there too.
+    if (signal.aborted) {
       uiStatus.value = 'idle'
+      void fetch(`/api/jobs/${body.jobId}`, { method: 'DELETE' }).catch(() => {})
       return
     }
 
-    const body = (await response.json()) as { jobId: string }
     jobId.value = body.jobId
     resultInfo.value = info ?? null
     saveLastJob({ jobId: body.jobId, info: resultInfo.value })
