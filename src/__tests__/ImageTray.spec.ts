@@ -68,6 +68,18 @@ describe('ImageTray', () => {
     expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(2)
   })
 
+  it('skips an image that is already on the table, and says so', async () => {
+    const same = () =>
+      new File([new Uint8Array(10)], 'a.png', { type: 'image/png', lastModified: 1 })
+    mountTray([same()])
+    await chooseFiles([same(), png('b.png')])
+
+    expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(2)
+    expect(wrapper.find('[data-testid="duplicates-skipped"]').text()).toBe(
+      '1 image was already here and was skipped.',
+    )
+  })
+
   it('removes one image, or all of them', async () => {
     mountTray([png('a.png'), png('b.png'), png('c.png')])
 

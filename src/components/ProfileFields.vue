@@ -194,6 +194,11 @@ const fitHint = computed(() => FIT_MODE_OPTIONS.find((mode) => mode.value === fi
   flex: 1;
 }
 
+/* A hairline so a white (or near-background) Pad Colour still shows. */
+.pad-color-input :deep(.p-colorpicker-preview) {
+  box-shadow: inset 0 0 0 1px var(--p-content-border-color);
+}
+
 :deep(.p-selectbutton) {
   display: flex;
 }

@@ -14,7 +14,7 @@ export interface SubmitParams {
 }
 
 interface JobStatusResponse {
-  status: 'pending' | 'processing' | 'completed' | 'failed'
+  status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled'
   progress: { done: number; total: number }
   failureCount?: number
   // Set when a one-image, one-Profile Job's image could not be processed.
@@ -174,11 +174,16 @@ export function useJobSubmission() {
     clearLastJob()
   }
 
+  // Polling stops once the Job it follows is no longer the current one
+  // (cancelled, dismissed, or replaced by a new submission).
+  const following = (id: string) => !cancelled && jobId.value === id
+
   async function poll(id: string, downloadOnCompletion = true): Promise<void> {
-    if (cancelled) return
+    if (!following(id)) return
 
     try {
       const response = await fetch(`/api/jobs/${id}`)
+      if (!following(id)) return
 
       // Jobs live in API memory: a restart (or the retention window) loses
       // them, and polling would otherwise wait forever.
@@ -192,8 +197,15 @@ export function useJobSubmission() {
 
       const body = (await response.json()) as JobStatusResponse
 
-      if (cancelled) return
+      if (!following(id)) return
       progress.value = body.progress
+
+      if (body.status === 'cancelled') {
+        clearLastJob()
+        error.value = 'The Job was cancelled.'
+        uiStatus.value = 'failed'
+        return
+      }
 
       if (body.status === 'completed') {
         failureCount.value = body.failureCount ?? 0
@@ -239,7 +251,7 @@ export function useJobSubmission() {
     }
 
     const body = (await response.json()) as JobStatusResponse
-    if (body.status === 'failed') {
+    if (body.status === 'failed' || body.status === 'cancelled') {
       clearLastJob()
       return
     }
@@ -257,6 +269,25 @@ export function useJobSubmission() {
 
     uiStatus.value = 'processing'
     setTimeout(() => void poll(stored.jobId), POLL_INTERVAL_MS)
+  }
+
+  // Stop the current Job: abort its upload, or ask the server to stop
+  // processing it. The UI goes back to idle at once either way.
+  let uploadAbort: AbortController | null = null
+
+  async function cancel(): Promise<void> {
+    if (uiStatus.value === 'submitting') {
+      uploadAbort?.abort()
+      return
+    }
+    if (uiStatus.value !== 'processing' || !jobId.value) return
+    const id = jobId.value
+    reset()
+    try {
+      await fetch(`/api/jobs/${id}`, { method: 'DELETE' })
+    } catch {
+      // Offline: the server finishes the Job and drops it after retention.
+    }
   }
 
   async function submit(params: SubmitParams, info?: JobResultInfo): Promise<void> {
@@ -290,10 +321,19 @@ export function useJobSubmission() {
       formData.append('images', file)
     }
 
+    uploadAbort = new AbortController()
     let response: Response
     try {
-      response = await fetch('/api/jobs', { method: 'POST', body: formData })
+      response = await fetch('/api/jobs', {
+        method: 'POST',
+        body: formData,
+        signal: uploadAbort.signal,
+      })
     } catch {
+      if (uploadAbort.signal.aborted) {
+        uiStatus.value = 'idle'
+        return
+      }
       error.value = 'Could not reach the server. Check your connection and try again.'
       uiStatus.value = 'idle'
       return
@@ -326,6 +366,7 @@ export function useJobSubmission() {
     resultExpired,
     downloadAgain,
     resume,
+    cancel,
     submit,
     reset,
   }

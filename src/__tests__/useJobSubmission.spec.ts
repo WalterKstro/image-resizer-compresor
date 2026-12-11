@@ -289,3 +289,75 @@ describe('useJobSubmission — surviving a reload', () => {
     expect(localStorage.getItem('image-resizer:last-job')).toBeNull()
   })
 })
+
+describe('useJobSubmission — cancelling', () => {
+  const params = () => ({
+    files: [new File([new Uint8Array([1])], 'a.png', { type: 'image/png' })],
+    profiles: [profile],
+    filenamePrefix: 'event_',
+  })
+
+  beforeEach(() => localStorage.clear())
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('stops a processing Job on the server and goes back to idle', async () => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+      async (_url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') return Response.json({ jobId: 'job-5' }, { status: 202 })
+        if (init?.method === 'DELETE') return Response.json({ status: 'cancelled' })
+        return Response.json({ status: 'processing', progress: { done: 0, total: 3 } })
+      },
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const job = useJobSubmission()
+    await job.submit(params())
+    await vi.waitFor(() => expect(job.progress.value).not.toBeNull())
+
+    await job.cancel()
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/jobs/job-5', { method: 'DELETE' })
+    expect(job.uiStatus.value).toBe('idle')
+    expect(job.error.value).toBeNull()
+    expect(localStorage.getItem('image-resizer:last-job')).toBeNull()
+
+    const callsAfterCancel = fetchMock.mock.calls.length
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    expect(fetchMock.mock.calls.length).toBe(callsAfterCancel)
+  })
+
+  it('aborts an upload still in flight, without calling it an error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('The operation was aborted.', 'AbortError')),
+            )
+          }),
+      ),
+    )
+    const job = useJobSubmission()
+    const submitting = job.submit(params())
+    expect(job.uiStatus.value).toBe('submitting')
+
+    await job.cancel()
+    await submitting
+
+    expect(job.uiStatus.value).toBe('idle')
+    expect(job.error.value).toBeNull()
+  })
+
+  it('says so when the Job was cancelled elsewhere', async () => {
+    stubJobApi({ status: 'cancelled', progress: { done: 1, total: 3 } })
+    const job = useJobSubmission()
+    await job.submit(params())
+
+    await vi.waitFor(() => expect(job.uiStatus.value).toBe('failed'))
+    expect(job.error.value).toBe('The Job was cancelled.')
+  })
+})

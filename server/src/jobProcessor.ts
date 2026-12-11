@@ -1,5 +1,12 @@
 import { buildJobResult, type JobImage, type NamedProfile } from './jobResult.js'
-import { beginProcessing, completeJob, failJob, reportProgress, type Job } from './job.js'
+import {
+  beginProcessing,
+  cancellationSignal,
+  completeJob,
+  failJob,
+  reportProgress,
+  type Job,
+} from './job.js'
 
 export type { JobImage, NamedProfile } from './jobResult.js'
 
@@ -14,8 +21,12 @@ export async function runJob(
   beginProcessing(job.id)
 
   try {
-    const { result, failures } = await buildJobResult(images, profiles, filenamePrefix, (done) =>
-      reportProgress(job.id, done),
+    const { result, failures } = await buildJobResult(
+      images,
+      profiles,
+      filenamePrefix,
+      (done) => reportProgress(job.id, done),
+      cancellationSignal(job.id),
     )
     if (result) {
       completeJob(job.id, result, failures.length)
@@ -24,6 +35,7 @@ export async function runJob(
       failJob(job.id, failures[0]?.reason)
     }
   } catch {
+    // A cancelled Job is already marked so; failJob leaves it alone.
     failJob(job.id)
   }
 }

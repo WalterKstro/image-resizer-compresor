@@ -24,6 +24,7 @@ const {
   resultInfo,
   downloadAgain,
   resume,
+  cancel,
   submit,
   reset,
 } = useJobSubmission()
@@ -253,6 +254,15 @@ async function onSubmit() {
               <span class="bar-muted">
                 {{ progress ? `${progress.done} of ${progress.total} done` : 'Uploading…' }}
               </span>
+              <Button
+                type="button"
+                label="Cancel"
+                severity="secondary"
+                text
+                size="small"
+                data-testid="cancel-job"
+                @click="cancel()"
+              />
             </div>
 
             <p v-else-if="error" class="job-error" role="alert">

@@ -41,3 +41,14 @@ a one-image × one-Profile Job's Job Result is the output image itself, not a
 ZIP. `job.ts` stores that `JobResult` (buffer, filename, content type) in place
 of `zipBuffer`, and `failJob` takes an optional reason. The pure-core split
 described above is unchanged.
+
+## Update (cancelling a Job, 2026-12-11)
+
+A Job still `pending` or `processing` can be cancelled: `DELETE /api/jobs/:id`
+→ `cancelJob` → status `cancelled` (terminal, retained like the others; 409
+once the Job finished, 404 if unknown). Each Job record owns an
+`AbortController`; `runJob` passes its signal to `buildJobResult`, which
+checks it before every image/Profile pair and rejects with
+`JobCancelledError`. A pair already under way finishes first (sharp is not
+interrupted). The lifecycle verbs ignore a Job that is no longer running, so
+a late `reportProgress` / `completeJob` / `failJob` can't revive it.

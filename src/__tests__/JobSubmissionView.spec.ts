@@ -208,6 +208,23 @@ describe('Job bar — before Process', () => {
 })
 
 describe('Job bar — progress and Job Result', () => {
+  it('cancels a running Job and keeps the images', async () => {
+    seed('web')
+    stubJobApi({ status: 'processing', progress: { done: 1, total: 2 } })
+    mountApp()
+    await fillJob()
+    await process()
+
+    await wrapper.find('[data-testid="cancel-job"]').trigger('click')
+    await flushPromises()
+
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/jobs/job-1', { method: 'DELETE' })
+    expect(wrapper.find('[data-testid="cancel-job"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(2)
+    expect(processButton().text()).toBe('Process')
+    expect(processButton().attributes('disabled')).toBeUndefined()
+  })
+
   it('shows progress and locks the light table while processing', async () => {
     seed('web')
     stubJobApi({ status: 'processing', progress: { done: 1, total: 2 } })

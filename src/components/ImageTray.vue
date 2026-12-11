@@ -82,9 +82,26 @@ const limitWarning = computed(() => {
 const isImageFile = (file: File) =>
   file.type.startsWith('image/') || /\.(heic|heif)$/i.test(file.name)
 
+// The same file chosen twice would be processed twice; it is skipped instead.
+const fileKey = (file: File) => `${file.name}\u0000${file.size}\u0000${file.lastModified}`
+const duplicatesSkipped = ref(0)
+
 function addFiles(incoming: Iterable<File>) {
   if (props.disabled) return
-  const images = [...incoming].filter(isImageFile)
+  const seen = new Set(files.value.map(fileKey))
+  const images: File[] = []
+  let skipped = 0
+  for (const file of incoming) {
+    if (!isImageFile(file)) continue
+    const key = fileKey(file)
+    if (seen.has(key)) {
+      skipped++
+      continue
+    }
+    seen.add(key)
+    images.push(file)
+  }
+  duplicatesSkipped.value = skipped
   if (images.length > 0) files.value = [...files.value, ...images]
 }
 
@@ -105,6 +122,7 @@ function removeAt(index: number) {
 
 function clearAll() {
   files.value = []
+  duplicatesSkipped.value = 0
 }
 
 // --- Window-wide drop target ---------------------------------------------------
@@ -193,6 +211,15 @@ onBeforeUnmount(() => {
         />
       </div>
 
+      <p
+        v-if="duplicatesSkipped > 0"
+        class="tray-note"
+        role="status"
+        data-testid="duplicates-skipped"
+      >
+        {{ duplicatesSkipped }} {{ duplicatesSkipped === 1 ? 'image was' : 'images were' }} already
+        here and {{ duplicatesSkipped === 1 ? 'was' : 'were' }} skipped.
+      </p>
       <p v-if="limitWarning" class="tray-warning" role="status">
         <i class="pi pi-exclamation-triangle" aria-hidden="true" /> {{ limitWarning }}
       </p>
@@ -349,6 +376,12 @@ onBeforeUnmount(() => {
 
 .image-tray[data-processed='true'] .thumb:hover {
   opacity: 1;
+}
+
+.tray-note {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+  color: var(--p-text-muted-color);
 }
 
 .tray-warning {

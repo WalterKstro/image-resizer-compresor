@@ -67,7 +67,7 @@ function toggle(id: string) {
       <Button
         v-for="chip in chips"
         :key="chip.profile.id"
-        v-tooltip.top="chip.details"
+        v-tooltip.top="{ value: `${chip.profile.name} · ${chip.details}`, showDelay: 500 }"
         type="button"
         class="profile-chip"
         severity="secondary"
@@ -120,6 +120,13 @@ function toggle(id: string) {
 .profile-chip[data-selected='true'] {
   border-color: var(--p-primary-color);
   background: color-mix(in srgb, var(--p-primary-color) 14%, var(--p-content-background));
+  color: var(--p-text-color);
+}
+
+/* Stay visibly selected while hovered: Aura's secondary hover is grey. */
+.profile-chip[data-selected='true']:not(:disabled):hover {
+  border-color: var(--p-primary-color);
+  background: color-mix(in srgb, var(--p-primary-color) 22%, var(--p-content-background));
   color: var(--p-text-color);
 }
 

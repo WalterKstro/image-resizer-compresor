@@ -2,7 +2,7 @@ import express, { type Express, type ErrorRequestHandler } from 'express'
 import multer from 'multer'
 import { filenamePrefixError, isValidFilenamePrefix } from './filenamePrefix.js'
 import { formatBytes } from './formatBytes.js'
-import { startJob, getJob } from './job.js'
+import { cancelJob, startJob, getJob } from './job.js'
 import { runJob } from './jobProcessor.js'
 import type { NamedProfile } from './jobResult.js'
 import { validateProfiles } from './profileValidation.js'
@@ -97,6 +97,24 @@ export function createApp(options: CreateAppOptions = {}): Express {
       error: job.error,
       expiresAt: job.expiresAt,
     })
+  })
+
+  // Cancel a Job still pending or processing. A finished Job is left as is.
+  app.delete('/api/jobs/:jobId', (req, res) => {
+    const job = getJob(req.params.jobId)
+    if (!job) {
+      res.status(404).json({ error: 'Job not found' })
+      return
+    }
+    if (!cancelJob(job.id)) {
+      res
+        .status(409)
+        .json({
+          error: `The Job already ${job.status === 'cancelled' ? 'was cancelled' : 'finished'}.`,
+        })
+      return
+    }
+    res.json({ status: 'cancelled', progress: job.progress })
   })
 
   app.get('/api/jobs/:jobId/download', (req, res) => {
