@@ -3,9 +3,16 @@ import { computed, ref } from 'vue'
 import { useProfiles } from '../composables/useProfiles'
 import { useProfilesPanel } from '../composables/useProfilesPanel'
 import { profileBadges, profileDetails } from '../utils/profileBadges'
+import type { Profile } from '../types/profile'
 
 // Which saved Profiles the next Job runs through. One toggle per Profile;
 // managing Profiles happens elsewhere (the Profiles panel).
+
+// Size and format: enough to tell Profiles apart without the tooltip.
+function chipLabel(profile: Profile): string {
+  const badges = profileBadges(profile)
+  return `${badges.dimensions} · ${badges.format}`
+}
 
 const selectedProfileIds = defineModel<string[]>('selectedProfileIds', { default: () => [] })
 const props = defineProps<{ disabled?: boolean }>()
@@ -24,7 +31,7 @@ const chips = computed(() => {
     .filter((profile) => !needle || profile.name.toLowerCase().includes(needle))
     .map((profile) => ({
       profile,
-      dimensions: profileBadges(profile).dimensions,
+      dimensions: chipLabel(profile),
       details: profileDetails(profile),
       selected: selectedProfileIds.value.includes(profile.id),
     }))
@@ -89,11 +96,10 @@ function toggle(id: string) {
       <Button
         type="button"
         icon="pi pi-plus"
-        label="New"
+        label="New Profile"
         severity="secondary"
         text
         size="small"
-        aria-label="New Profile"
         :disabled="disabled"
         @click="panel.openCreate()"
       />

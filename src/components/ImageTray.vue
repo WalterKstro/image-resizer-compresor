@@ -120,6 +120,14 @@ function removeAt(index: number) {
   files.value = files.value.filter((_, i) => i !== index)
 }
 
+// The note is about the last add; once the Job starts it is old news.
+watch(
+  () => props.disabled,
+  (disabled) => {
+    if (disabled) duplicatesSkipped.value = 0
+  },
+)
+
 function clearAll() {
   files.value = []
   duplicatesSkipped.value = 0
@@ -201,7 +209,7 @@ onBeforeUnmount(() => {
           {{ countLabel }}<span v-if="processed" class="tray-processed"> · processed</span>
         </span>
         <Button
-          v-if="!disabled"
+          :disabled="disabled"
           label="Clear all"
           severity="secondary"
           text
@@ -243,6 +251,10 @@ onBeforeUnmount(() => {
             <span class="thumb-card-ext">{{ thumb.extension }}</span>
             <span class="thumb-card-name">{{ thumb.file.name }}</span>
           </div>
+          <span v-if="thumb.src" class="thumb-caption">{{ thumb.file.name }}</span>
+          <span v-if="processed" class="thumb-done" data-testid="thumb-done" aria-hidden="true">
+            <i class="pi pi-check" />
+          </span>
           <Button
             v-if="!disabled"
             class="thumb-remove"
@@ -254,10 +266,11 @@ onBeforeUnmount(() => {
             @click="removeAt(index)"
           />
         </li>
-        <li v-if="!disabled" class="thumb thumb-add">
+        <li class="thumb thumb-add">
           <button
             type="button"
             class="thumb-add-button"
+            :disabled="disabled"
             aria-label="Add images"
             @click="openPicker"
           >
@@ -369,17 +382,43 @@ onBeforeUnmount(() => {
   color: var(--p-text-muted-color);
 }
 
-.image-tray[data-processed='true'] .thumb:not(.thumb-add) {
-  opacity: 0.55;
-  transition: opacity 0.2s ease-out;
+/* Processed: a check per image, not a dimmed (disabled-looking) table. */
+.thumb-done {
+  position: absolute;
+  right: 0.375rem;
+  bottom: 0.375rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  color: var(--p-primary-contrast-color);
+  background: var(--p-primary-color);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
 }
 
-.image-tray[data-processed='true'] .thumb:hover {
+.thumb-caption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 1.25rem 0.5rem 0.375rem;
+  font-size: 0.75rem;
+  color: #fff;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.6));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transition: opacity 0.12s ease-out;
+}
+
+.thumb:hover .thumb-caption,
+.thumb:focus-within .thumb-caption {
   opacity: 1;
 }
 
 .tray-note {
-  margin: 0.5rem 0 0;
+  margin: 0;
   font-size: 0.875rem;
   color: var(--p-text-muted-color);
 }
@@ -398,7 +437,7 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
   gap: 0.75rem;
 }
 
@@ -481,8 +520,13 @@ onBeforeUnmount(() => {
     color 0.15s ease-out;
 }
 
-.thumb-add-button:hover {
+.thumb-add-button:hover:not(:disabled) {
   border-color: var(--p-primary-color);
   color: var(--p-primary-color);
+}
+
+.thumb-add-button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 </style>

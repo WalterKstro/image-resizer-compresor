@@ -28,16 +28,21 @@ export function submitBlocker(job: {
   return filenamePrefixError(job.filenamePrefix)
 }
 
-// The first output filename for each distinct output format. Padding follows
-// the batch size (ADR-0005); jpg stands in until a Profile is selected.
+// The first output path for every selected Profile, as the Job Result will
+// hold it: inside the Profile's folder in the ZIP (server/src/jobResult.ts),
+// or the file alone for one image × one Profile. Padding follows the batch
+// size (ADR-0005); jpg stands in until a Profile is selected.
 export function filenamePreviews(
   filenamePrefix: string,
   imageCount: number,
-  profiles: HasFormat[],
+  profiles: Array<HasFormat & { name: string }>,
 ): string[] {
   if (filenamePrefixError(filenamePrefix)) return []
-  const formats = profiles.length > 0 ? [...new Set(profiles.map((p) => p.format))] : ['jpeg']
-  return formats.map((format) => renderFilename(filenamePrefix, 1, imageCount || 1, format))
+  const count = imageCount || 1
+  if (profiles.length === 0) return [renderFilename(filenamePrefix, 1, count, 'jpeg')]
+  const first = (format: ProfileFormat) => renderFilename(filenamePrefix, 1, count, format)
+  if (count === 1 && profiles.length === 1) return [first(profiles[0]!.format)]
+  return profiles.map((profile) => `${profile.name.trim()}/${first(profile.format)}`)
 }
 
 export { formatBytes } from '@shared/formatBytes'

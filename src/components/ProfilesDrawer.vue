@@ -17,7 +17,7 @@ const { select, deselect } = useJobSelection()
 const confirm = useConfirm()
 
 const formError = ref<string | null>(null)
-watch([panel.view, panel.editing], () => {
+watch([panel.view, panel.editing, panel.draft], () => {
   formError.value = null
 })
 
@@ -61,9 +61,9 @@ function onCancel() {
   panel.backToList()
 }
 
+// A prefilled New Profile form: Cancel leaves nothing behind.
 function duplicate(profile: Profile) {
-  const result = createProfile({ ...profileConfigFrom(profile), name: `${profile.name} copy` })
-  if (result.ok) panel.openEdit(result.profile)
+  panel.openCreate({ ...profileConfigFrom(profile), name: `${profile.name} copy` })
 }
 
 function remove(profile: Profile) {
@@ -110,8 +110,8 @@ function remove(profile: Profile) {
         @click="panel.backToList()"
       />
       <ProfileForm
-        :key="panel.editing.value?.id ?? 'new'"
-        :initial-value="panel.editing.value"
+        :key="panel.editing.value?.id ?? panel.draft.value?.name ?? 'new'"
+        :initial-value="panel.editing.value ?? panel.draft.value"
         :error="formError"
         :submit-label="panel.editing.value ? 'Save' : 'Create Profile'"
         :show-cancel="true"

@@ -122,4 +122,32 @@ describe('ImageTray', () => {
     await wrapper.vm.$nextTick()
     expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(1)
   })
+
+  it('keeps its controls in place while disabled, so nothing jumps', async () => {
+    mountTray([png('a.png')])
+    await wrapper.setProps({ disabled: true })
+
+    expect(wrapper.find('[data-testid="clear-images"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('.thumb-add-button').attributes('disabled')).toBeDefined()
+  })
+
+  it('drops the skipped-duplicates note once the Job starts', async () => {
+    const same = () =>
+      new File([new Uint8Array(10)], 'a.png', { type: 'image/png', lastModified: 1 })
+    mountTray([same()])
+    await chooseFiles([same()])
+    expect(wrapper.find('[data-testid="duplicates-skipped"]').exists()).toBe(true)
+
+    await wrapper.setProps({ disabled: true })
+
+    expect(wrapper.find('[data-testid="duplicates-skipped"]').exists()).toBe(false)
+  })
+
+  it('marks every image of the Job just processed, and names each image', async () => {
+    mountTray([png('a.png'), png('b.png')])
+    await wrapper.setProps({ processed: true })
+
+    expect(wrapper.findAll('[data-testid="thumb-done"]')).toHaveLength(2)
+    expect(wrapper.findAll('.thumb-caption').map((c) => c.text())).toEqual(['a.png', 'b.png'])
+  })
 })

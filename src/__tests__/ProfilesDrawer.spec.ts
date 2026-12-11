@@ -120,14 +120,28 @@ describe('Profiles drawer', () => {
     expect(chip('banner')).toBeUndefined()
   })
 
-  it('duplicates a Profile and opens the copy for editing', async () => {
+  it('duplicates a Profile into a new, unsaved form', async () => {
     seed('web')
     await openDrawer()
 
     await click(buttonIn(row('web'), 'Duplicate web'))
 
+    expect(drawer()!.textContent).toContain('New Profile')
     const name = form()!.querySelector('input[name="name"]') as HTMLInputElement
     expect(name.value).toBe('web copy')
+    expect(useProfiles().profiles.value.map((p) => p.name)).toEqual(['web'])
+
+    await click(buttonIn(form()!, 'Cancel'))
+    expect(useProfiles().profiles.value.map((p) => p.name)).toEqual(['web'])
+  })
+
+  it('saves the duplicate only once it is created', async () => {
+    seed('web')
+    await openDrawer()
+    await click(buttonIn(row('web'), 'Duplicate web'))
+
+    await click(buttonIn(form()!, 'Create Profile'))
+
     expect(useProfiles().profiles.value.map((p) => p.name)).toEqual(['web', 'web copy'])
   })
 

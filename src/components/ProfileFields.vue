@@ -96,7 +96,7 @@ const fitHint = computed(() => FIT_MODE_OPTIONS.find((mode) => mode.value === fi
   </div>
 
   <div class="field">
-    <label :id="`${uid}-fit-label`">Fit mode</label>
+    <label :id="`${uid}-fit-label`">Fit Mode</label>
     <SelectButton
       :id="`${uid}-fit`"
       v-model="fit"
@@ -112,7 +112,7 @@ const fitHint = computed(() => FIT_MODE_OPTIONS.find((mode) => mode.value === fi
   </div>
 
   <div v-if="fit === 'pad'" class="field">
-    <label :for="`${uid}-pad-color`">Pad colour</label>
+    <label :for="`${uid}-pad-color`">Pad Colour</label>
     <div class="pad-color-input">
       <ColorPicker
         v-model="padSwatch"

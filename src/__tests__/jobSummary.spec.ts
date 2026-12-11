@@ -57,11 +57,22 @@ describe('submitBlocker — why Process is disabled', () => {
   })
 })
 
-describe('filenamePreviews — first output name per output format', () => {
-  it('shows one name per distinct extension, padded to the batch size', () => {
+describe('filenamePreviews — the first output path for every Profile', () => {
+  const named = (name: string, format: ProfileFormat) => ({ name, format })
+
+  it('names each Profile’s folder in the ZIP, even when formats match', () => {
     expect(
-      filenamePreviews('event_', 12, [profile('jpeg'), profile('webp'), profile('jpeg')]),
-    ).toEqual(['event_01.jpg', 'event_01.webp'])
+      filenamePreviews('event_', 12, [
+        named('web', 'jpeg'),
+        named('thumb ', 'jpeg'),
+        named('hero', 'webp'),
+      ]),
+    ).toEqual(['web/event_01.jpg', 'thumb/event_01.jpg', 'hero/event_01.webp'])
+  })
+
+  it('names the file alone when the Job is one image against one Profile', () => {
+    expect(filenamePreviews('event_', 1, [named('web', 'webp')])).toEqual(['event_1.webp'])
+    expect(filenamePreviews('event_', 0, [named('web', 'webp')])).toEqual(['event_1.webp'])
   })
 
   it('falls back to jpg before a Profile is selected', () => {
@@ -69,7 +80,7 @@ describe('filenamePreviews — first output name per output format', () => {
   })
 
   it('previews nothing without a prefix', () => {
-    expect(filenamePreviews('  ', 3, [profile('png')])).toEqual([])
+    expect(filenamePreviews('  ', 3, [named('web', 'png')])).toEqual([])
   })
 })
 

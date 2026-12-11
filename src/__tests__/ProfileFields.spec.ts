@@ -10,6 +10,13 @@ function mountFields(config: ProfileConfig = emptyProfileConfig()) {
 }
 
 describe('ProfileFields', () => {
+  it('labels its fields in the domain’s words', () => {
+    const wrapper = mountFields({ ...emptyProfileConfig(), fit: 'pad', padColor: '#ffffff' })
+    const labels = wrapper.findAll('label').map((l) => l.text())
+    expect(labels).toContain('Fit Mode')
+    expect(labels).toContain('Pad Colour')
+  })
+
   it('hides the Pad colour field unless the Fit Mode is Pad', async () => {
     const contain = mountFields(emptyProfileConfig())
     expect(contain.find('input[name="padColor"]').exists()).toBe(false)

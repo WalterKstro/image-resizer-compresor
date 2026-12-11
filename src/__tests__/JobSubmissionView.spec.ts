@@ -88,13 +88,13 @@ afterEach(() => {
 })
 
 describe('Job bar — choosing Profiles', () => {
-  it('shows a chip per Profile with its size, and toggles it on click', async () => {
+  it('shows a chip per Profile with its size and format, and toggles it on click', async () => {
     seed('web', { width: 1920, height: 1080 })
-    seed('thumb', { fit: 'cover', width: 400, height: 400 })
+    seed('thumb', { fit: 'cover', width: 400, height: 400, format: 'webp' })
     mountApp()
 
-    expect(chip('web').text()).toContain('≤1920×1080')
-    expect(chip('thumb').text()).toContain('400×400')
+    expect(chip('web').text()).toContain('≤1920×1080 · JPEG')
+    expect(chip('thumb').text()).toContain('400×400 · WEBP')
     expect(chip('web').attributes('aria-pressed')).toBe('false')
 
     await chip('web').trigger('click')
@@ -152,16 +152,27 @@ describe('Job bar — before Process', () => {
     expect(processButton().attributes('disabled')).toBeUndefined()
   })
 
-  it('previews the first filename for every selected output format', async () => {
+  it('previews the first output path for every selected Profile', async () => {
     seed('web')
     seed('thumb', { format: 'webp' })
     mountApp()
 
     await fillJob({ images: 2, profiles: ['web', 'thumb'], prefix: 'event_' })
 
-    const preview = wrapper.find('[data-testid="filename-preview"]').text()
-    expect(preview).toContain('event_1.jpg')
-    expect(preview).toContain('event_1.webp')
+    expect(wrapper.find('[data-testid="filename-preview"]').text()).toBe(
+      '→ web/event_1.jpg · thumb/event_1.webp',
+    )
+  })
+
+  it('keeps the preview short when many Profiles are selected', async () => {
+    for (const name of ['a', 'b', 'c', 'd', 'e']) seed(name)
+    mountApp()
+
+    await fillJob({ images: 2, profiles: ['a', 'b', 'c', 'd', 'e'], prefix: 'event_' })
+
+    expect(wrapper.find('[data-testid="filename-preview"]').text()).toBe(
+      '→ a/event_1.jpg · b/event_1.jpg · c/event_1.jpg · +2 more',
+    )
   })
 
   it('gives an example in the help text instead of a placeholder that looks typed', async () => {
@@ -223,6 +234,12 @@ describe('Job bar — progress and Job Result', () => {
     expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(2)
     expect(processButton().text()).toBe('Process')
     expect(processButton().attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-testid="job-notice"]').text()).toBe(
+      'Job cancelled. Nothing was kept.',
+    )
+
+    await wrapper.find('input[name="filenamePrefix"]').setValue('other_')
+    expect(wrapper.find('[data-testid="job-notice"]').exists()).toBe(false)
   })
 
   it('shows progress and locks the light table while processing', async () => {
@@ -237,7 +254,7 @@ describe('Job bar — progress and Job Result', () => {
     expect(wrapper.find('[aria-label="Remove photo-1.png"]').exists()).toBe(false)
   })
 
-  it('keeps the images, dimmed, and puts the Job Result first', async () => {
+  it('keeps the images and puts the Job Result, with its download, in the bar', async () => {
     seed('web')
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
     stubJobApi({ status: 'completed', progress: { done: 2, total: 2 }, failureCount: 0, expiresAt })
@@ -248,17 +265,20 @@ describe('Job bar — progress and Job Result', () => {
 
     expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(2)
     expect(wrapper.find('.image-tray').attributes('data-processed')).toBe('true')
-    const result = wrapper.find('[data-testid="job-result"]')
+    const result = bar().find('[data-testid="job-result"]')
     expect(result.text()).toContain('event.zip is ready')
-    expect(result.text()).toContain('2 files · one folder per Profile: web')
+    expect(result.text()).toContain('2 files in 1 Profile folder')
+    expect(result.find('.job-result-text').attributes('title')).toBe('Folders: web')
     expect(result.text()).toContain('Available until')
+
+    // Downloading is the next step; running the same Job again is not.
+    const download = result.findAll('button').find((b) => b.text() === 'Download')!
+    expect(download.classes()).not.toContain('p-button-outlined')
     expect(processButton().text()).toBe('Process again')
+    expect(processButton().classes()).toContain('p-button-outlined')
 
     vi.mocked(HTMLAnchorElement.prototype.click).mockClear()
-    await result
-      .findAll('button')
-      .find((b) => b.text().includes('Download again'))!
-      .trigger('click')
+    await download.trigger('click')
     await flushPromises()
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1)
   })
@@ -274,11 +294,15 @@ describe('Job bar — progress and Job Result', () => {
     await chip('thumb').trigger('click')
 
     expect(processButton().text()).toBe('Process')
+    expect(processButton().classes()).not.toContain('p-button-outlined')
     expect(wrapper.find('.image-tray').attributes('data-processed')).toBe('false')
-    expect(wrapper.find('[data-testid="job-result"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="job-summary"]').text()).toContain('2 images × 2 Profiles')
+    const last = wrapper.find('[data-testid="last-result"]')
+    expect(last.text()).toContain('Last Job: event.zip')
+    expect(last.findAll('button').some((b) => b.text().includes('Download'))).toBe(true)
 
-    await wrapper.find('[aria-label="Dismiss result"]').trigger('click')
-    expect(wrapper.find('[data-testid="job-result"]').exists()).toBe(false)
+    await last.find('[aria-label="Dismiss result"]').trigger('click')
+    expect(wrapper.find('[data-testid="last-result"]').exists()).toBe(false)
   })
 
   it('says when the Job Result is no longer on the server, instead of offering it', async () => {
@@ -295,7 +319,7 @@ describe('Job bar — progress and Job Result', () => {
       ),
     )
     const result = wrapper.find('[data-testid="job-result"]')
-    expect(result.findAll('button').some((b) => b.text().includes('Download again'))).toBe(false)
+    expect(result.findAll('button').some((b) => b.text().includes('Download'))).toBe(false)
   })
 
   it('names the single output image when the Job is one image against one Profile', async () => {
