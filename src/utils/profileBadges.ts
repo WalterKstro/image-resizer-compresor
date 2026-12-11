@@ -19,3 +19,11 @@ export function profileBadges(config: ProfileConfig): ProfileBadges {
     fit: fitModeLabel(config.fit),
   }
 }
+
+// The full one-line description of a Profile, for the Job bar's chip tooltip.
+// Unlike the badges it spells out quality and names the Pad Colour.
+export function profileDetails(config: ProfileConfig): string {
+  const badges = profileBadges(config)
+  const fit = config.fit === 'pad' ? `${badges.fit} ${config.padColor ?? '#ffffff'}` : badges.fit
+  return `${badges.dimensions} · ${fit} · ${badges.format} · quality ${config.compressionLevel}`
+}

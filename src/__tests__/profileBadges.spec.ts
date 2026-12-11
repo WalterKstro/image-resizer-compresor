@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { profileBadges } from '../utils/profileBadges'
+import { profileBadges, profileDetails } from '../utils/profileBadges'
 import type { ProfileConfig } from '../types/profile'
 
 function source(overrides: Partial<ProfileConfig> = {}): ProfileConfig {
@@ -33,5 +33,19 @@ describe('profileBadges', () => {
   it('uses the human Fit Mode label', () => {
     expect(profileBadges(source({ fit: 'contain' })).fit).toBe('Contain')
     expect(profileBadges(source({ fit: 'cover' })).fit).toBe('Cover')
+  })
+})
+
+describe('profileDetails — the one-line description behind a Profile chip', () => {
+  it('spells out size, Fit Mode, format and quality', () => {
+    expect(profileDetails(source({ fit: 'contain', compressionLevel: 80 }))).toBe(
+      '≤1920×1080 · Contain · JPEG · quality 80',
+    )
+  })
+
+  it('adds the Pad Colour for Pad', () => {
+    expect(profileDetails(source({ fit: 'pad', padColor: '#000000' }))).toBe(
+      '1920×1080 · Pad #000000 · JPEG · quality 80',
+    )
   })
 })

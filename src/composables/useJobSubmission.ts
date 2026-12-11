@@ -1,4 +1,4 @@
-import { onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import { isValidFilenamePrefix } from '@shared/filenamePrefix'
 import { normalizeProfileConfig, profileConfigFrom } from '../types/profile'
 import type { Profile, ProfileConfig } from '../types/profile'
@@ -28,9 +28,11 @@ function toPayloadConfig(config: ProfileConfig) {
   return normalizeProfileConfig(profileConfigFrom(config))
 }
 
+const downloadUrlFor = (jobId: string) => `/api/jobs/${jobId}/download`
+
 function triggerDownload(jobId: string): void {
   const link = document.createElement('a')
-  link.href = `/api/jobs/${jobId}/download`
+  link.href = downloadUrlFor(jobId)
   link.download = ''
   document.body.appendChild(link)
   link.click()
@@ -43,6 +45,12 @@ export function useJobSubmission() {
   const progress = ref<{ done: number; total: number } | null>(null)
   const failureCount = ref<number | null>(null)
   const jobId = ref<string | null>(null)
+
+  // The Job Result stays on the server for its retention window (ADR-0009),
+  // so a finished Job can be downloaded again from here.
+  const downloadUrl = computed(() =>
+    uiStatus.value === 'completed' && jobId.value ? downloadUrlFor(jobId.value) : null,
+  )
 
   let cancelled = false
   onUnmounted(() => {
@@ -141,5 +149,5 @@ export function useJobSubmission() {
     void poll(body.jobId)
   }
 
-  return { uiStatus, error, progress, failureCount, jobId, submit, reset }
+  return { uiStatus, error, progress, failureCount, jobId, downloadUrl, submit, reset }
 }

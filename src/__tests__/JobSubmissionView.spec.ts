@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import JobSubmissionView from '../components/JobSubmissionView.vue'
 import App from '../App.vue'
 import { __resetProfilesForTests, useProfiles } from '../composables/useProfiles'
 import type { ProfileInput } from '../types/profile'
 
 function seed(name: string, overrides: Partial<ProfileInput> = {}) {
-  const { createProfile } = useProfiles()
-  const result = createProfile({
+  const result = useProfiles().createProfile({
     name,
     width: 1920,
     height: 1080,
@@ -22,160 +20,234 @@ function seed(name: string, overrides: Partial<ProfileInput> = {}) {
 
 let wrapper: VueWrapper
 
-async function openCreateDialog() {
-  wrapper = mount(App)
-  const profilesButton = wrapper
-    .find('header')
-    .findAll('button')
-    .find((b) => b.text().includes('Profiles'))!
-  await profilesButton.trigger('click')
-  await wrapper.vm.$nextTick()
-  return document.body.querySelector('[data-testid="profile-form"]')!
+function mountApp() {
+  wrapper = mount(App, { attachTo: document.body })
+  return wrapper
 }
 
-describe('JobSubmissionView — the single Profile create/edit dialog', () => {
-  beforeEach(() => {
-    localStorage.clear()
-    __resetProfilesForTests()
+const bar = () => wrapper.find('[data-testid="job-bar"]')
+const chip = (name: string) =>
+  wrapper.findAll('[data-testid="profile-chip"]').find((c) => c.text().includes(name))!
+const processButton = () => wrapper.find('button[type="submit"]')
+
+async function addImages(count: number) {
+  const input = wrapper.find('[data-testid="job-file-input"]')
+  const files = Array.from(
+    { length: count },
+    (_, i) => new File([new Uint8Array([i])], `photo-${i + 1}.png`, { type: 'image/png' }),
+  )
+  Object.defineProperty(input.element, 'files', { value: files, configurable: true })
+  await input.trigger('change')
+}
+
+async function fillJob({ images = 2, profiles = ['web'], prefix = 'event_' } = {}) {
+  await addImages(images)
+  for (const name of profiles) await chip(name).trigger('click')
+  await wrapper.find('input[name="filenamePrefix"]').setValue(prefix)
+}
+
+// The server answers POST /api/jobs with a jobId (or `post` when given), then
+// every status poll with `status`.
+function stubJobApi(status: Record<string, unknown>, post?: { status: number; body: unknown }) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return Response.json(post?.body ?? { jobId: 'job-1' }, { status: post?.status ?? 202 })
+      }
+      return Response.json(status)
+    }),
+  )
+}
+
+async function process() {
+  await processButton().trigger('click')
+  await flushPromises()
+  await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(0))
+  await flushPromises()
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  __resetProfilesForTests()
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, {
+      createObjectURL: vi.fn<(file: Blob) => string>(() => 'blob:thumb'),
+      revokeObjectURL: vi.fn<(url: string) => void>(),
+    }),
+  )
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  wrapper?.unmount()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('Job bar — choosing Profiles', () => {
+  it('shows a chip per Profile with its size, and toggles it on click', async () => {
+    seed('web', { width: 1920, height: 1080 })
+    seed('thumb', { fit: 'cover', width: 400, height: 400 })
+    mountApp()
+
+    expect(chip('web').text()).toContain('≤1920×1080')
+    expect(chip('thumb').text()).toContain('400×400')
+    expect(chip('web').attributes('aria-pressed')).toBe('false')
+
+    await chip('web').trigger('click')
+    expect(chip('web').attributes('aria-pressed')).toBe('true')
+
+    await chip('web').trigger('click')
+    expect(chip('web').attributes('aria-pressed')).toBe('false')
   })
 
-  afterEach(() => {
-    wrapper?.unmount()
-  })
+  it('invites the first Profile when there are none, and selects it once created', async () => {
+    mountApp()
 
-  it('has no inline create form — only the header Profiles button opens one', () => {
-    wrapper = mount(App)
-
-    expect(wrapper.find('input[name="name"]').exists()).toBe(false)
-    expect(document.body.querySelector('[data-testid="profile-form"]')).toBeNull()
-  })
-
-  it('creates a Profile through the New Profile dialog and auto-selects it for this Job', async () => {
-    const form = await openCreateDialog()
-
-    const nameInput = form.querySelector('input[name="name"]') as HTMLInputElement
-    nameInput.value = 'thumbnail'
-    nameInput.dispatchEvent(new Event('input'))
-    form.dispatchEvent(new Event('submit'))
-    await wrapper.vm.$nextTick()
-
-    expect(document.body.querySelector('[data-testid="profile-form"]')).toBeNull()
-
-    const { profiles } = useProfiles()
-    expect(profiles.value).toHaveLength(1)
-
-    const card = wrapper.find('[data-testid="profile-option"]')
-    expect(card.text()).toContain('thumbnail')
-    expect(card.attributes('data-selected')).toBe('true')
-  })
-
-  it('opens the same dialog prefilled when a Profile card requests editing', async () => {
-    seed('banner', { fit: 'cover', width: 400, height: 400 })
-    wrapper = mount(JobSubmissionView)
-
-    await wrapper.find('[data-testid="profile-option"] button').trigger('click') // pencil
-    await wrapper.vm.$nextTick()
+    const create = bar()
+      .findAll('button')
+      .find((b) => b.text().includes('Create your first Profile'))!
+    await create.trigger('click')
+    await flushPromises()
 
     const form = document.body.querySelector('[data-testid="profile-form"]')!
-    const nameInput = form.querySelector('input[name="name"]') as HTMLInputElement
-    expect(nameInput.value).toBe('banner')
-    expect(form.textContent).toContain('Save')
-  })
-})
-
-describe('JobSubmissionView — filename prefix field', () => {
-  beforeEach(() => {
-    localStorage.clear()
-    __resetProfilesForTests()
-  })
-
-  afterEach(() => {
-    wrapper?.unmount()
-  })
-
-  it('shows no preview until a prefix is entered', () => {
-    wrapper = mount(JobSubmissionView)
-    expect(wrapper.find('[data-testid="filename-preview"]').exists()).toBe(false)
-  })
-
-  it('previews the first output filename, appending the sequential number', async () => {
-    wrapper = mount(JobSubmissionView)
-
-    await wrapper.find('input[name="filenamePrefix"]').setValue('semilleros_saber_')
-
-    // No files, no Profile yet: 1-digit padding, jpg fallback extension.
-    expect(wrapper.find('[data-testid="filename-preview"]').text()).toContain(
-      'semilleros_saber_1.jpg',
-    )
-  })
-
-  it('takes the preview extension from the first selected Profile', async () => {
-    seed('web', { format: 'webp' })
-    wrapper = mount(JobSubmissionView)
-
-    await wrapper.find('input[name="filenamePrefix"]').setValue('img_')
-    await wrapper.find('[data-testid="profile-option"]').trigger('click')
-
-    expect(wrapper.find('[data-testid="filename-preview"]').text()).toContain('img_1.webp')
-  })
-})
-
-describe('JobSubmissionView — Job outcome', () => {
-  let clickSpy: ReturnType<typeof vi.spyOn>
-
-  beforeEach(() => {
-    localStorage.clear()
-    __resetProfilesForTests()
-    clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-  })
-
-  afterEach(() => {
-    wrapper?.unmount()
-    vi.unstubAllGlobals()
-    vi.restoreAllMocks()
-  })
-
-  // The server answers POST /api/jobs with a jobId, then every status poll
-  // with `status`.
-  function stubJobApi(status: Record<string, unknown>) {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (_url: string, init?: RequestInit) =>
-        Response.json(init?.method === 'POST' ? { jobId: 'job-1' } : status, {
-          status: init?.method === 'POST' ? 202 : 200,
-        }),
-      ),
-    )
-  }
-
-  async function submitOneImage() {
-    seed('web')
-    wrapper = mount(JobSubmissionView, { attachTo: document.body })
-    await wrapper.find('[data-testid="profile-option"]').trigger('click')
-    await wrapper.find('input[name="filenamePrefix"]').setValue('banner_event_')
-
-    const input = wrapper.find('[data-testid="job-file-input"]')
-    const file = new File([new Uint8Array([0])], 'broken.png', { type: 'image/png' })
-    Object.defineProperty(input.element, 'files', { value: [file] })
-    await input.trigger('change')
-
-    await wrapper.find('button[type="submit"]').trigger('click')
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    const name = form.querySelector('input[name="name"]') as HTMLInputElement
+    name.value = 'thumbnail'
+    name.dispatchEvent(new Event('input'))
+    form.dispatchEvent(new Event('submit'))
     await flushPromises()
-  }
 
-  it('shows why a one-image Job failed and starts no download', async () => {
+    expect(chip('thumbnail').attributes('aria-pressed')).toBe('true')
+  })
+})
+
+describe('Job bar — before Process', () => {
+  it('keeps Process disabled and says why', async () => {
+    seed('web')
+    mountApp()
+
+    expect(processButton().attributes('disabled')).toBeDefined()
+    expect(bar().text()).toContain('Add images to process.')
+
+    await addImages(2)
+    expect(bar().text()).toContain('Select at least one Profile.')
+
+    await chip('web').trigger('click')
+    expect(bar().text()).toContain('Type a filename prefix.')
+  })
+
+  it('shows what the Job will produce and enables Process', async () => {
+    seed('web')
+    seed('thumb', { format: 'webp' })
+    mountApp()
+
+    await fillJob({ images: 12, profiles: ['web', 'thumb'], prefix: 'event_' })
+
+    expect(wrapper.find('[data-testid="job-summary"]').text()).toBe(
+      '12 images × 2 Profiles → 24 files · ZIP',
+    )
+    expect(processButton().attributes('disabled')).toBeUndefined()
+  })
+
+  it('previews the first filename for every selected output format', async () => {
+    seed('web')
+    seed('thumb', { format: 'webp' })
+    mountApp()
+
+    await fillJob({ images: 2, profiles: ['web', 'thumb'], prefix: 'event_' })
+
+    const preview = wrapper.find('[data-testid="filename-preview"]').text()
+    expect(preview).toContain('event_1.jpg')
+    expect(preview).toContain('event_1.webp')
+  })
+
+  it('shows a rejected Job next to Process, and clears it once the Job changes', async () => {
+    seed('web')
+    stubJobApi({}, { status: 400, body: { error: 'Too many images: the limit is 200.' } })
+    mountApp()
+    await fillJob()
+
+    await process()
+    expect(bar().text()).toContain('Too many images: the limit is 200.')
+
+    await wrapper.find('input[name="filenamePrefix"]').setValue('other_')
+    expect(bar().text()).not.toContain('Too many images')
+  })
+})
+
+describe('Job bar — progress and Job Result', () => {
+  it('shows progress and locks the light table while processing', async () => {
+    seed('web')
+    stubJobApi({ status: 'processing', progress: { done: 1, total: 2 } })
+    mountApp()
+    await fillJob()
+
+    await process()
+
+    expect(bar().text()).toContain('1 of 2 done')
+    expect(wrapper.find('[aria-label="Remove photo-1.png"]').exists()).toBe(false)
+  })
+
+  it('clears the light table and keeps the Job Result downloadable', async () => {
+    seed('web')
+    stubJobApi({ status: 'completed', progress: { done: 2, total: 2 }, failureCount: 0 })
+    mountApp()
+    await fillJob()
+
+    await process()
+
+    expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(0)
+    const result = wrapper.find('[data-testid="job-result"]')
+    expect(result.text()).toContain('2 files · ZIP')
+    const again = result.findAll('a').find((a) => a.text().includes('Download again'))!
+    expect(again.attributes('href')).toBe('/api/jobs/job-1/download')
+
+    await result.find('[aria-label="Dismiss result"]').trigger('click')
+    expect(wrapper.find('[data-testid="job-result"]').exists()).toBe(false)
+  })
+
+  it('names the single output image when the Job is one image against one Profile', async () => {
+    seed('web', { format: 'webp' })
+    stubJobApi({ status: 'completed', progress: { done: 1, total: 1 }, failureCount: 0 })
+    mountApp()
+    await fillJob({ images: 1 })
+
+    await process()
+
+    expect(wrapper.find('[data-testid="job-result"]').text()).toContain('1 file · WEBP')
+  })
+
+  it('warns about partial failures', async () => {
+    seed('web')
+    stubJobApi({ status: 'completed', progress: { done: 2, total: 2 }, failureCount: 1 })
+    mountApp()
+    await fillJob()
+
+    await process()
+
+    expect(wrapper.find('[data-testid="job-result"]').text()).toContain(
+      '1 image/Profile combination failed',
+    )
+  })
+
+  it('shows why a one-image Job failed and keeps the image for a retry', async () => {
+    seed('web')
     stubJobApi({
       status: 'failed',
       progress: { done: 1, total: 1 },
       error: 'Input buffer contains unsupported image format',
     })
+    mountApp()
+    await fillJob({ images: 1 })
 
-    await submitOneImage()
+    await process()
 
-    expect(wrapper.text()).toContain(
+    expect(bar().text()).toContain(
       'The image could not be processed: Input buffer contains unsupported image format',
     )
-    expect(clickSpy).not.toHaveBeenCalled()
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled()
+    expect(wrapper.findAll('[data-testid="image-thumb"]')).toHaveLength(1)
   })
 })

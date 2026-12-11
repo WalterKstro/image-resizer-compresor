@@ -4,7 +4,7 @@
 
 **Blocked by:** 01.
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
@@ -17,3 +17,7 @@
 - [ ] Errors show in the bar next to Process, in plain language; stale errors/results clear when inputs change.
 
 ## Comments
+
+2026-12-11: done. The result shows file count and kind (`24 files · ZIP`) but
+not the size: GET /api/jobs/:id does not report it and the spec keeps the
+backend untouched. Editing a Profile is unavailable until ticket 03's drawer.

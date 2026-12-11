@@ -1,0 +1,149 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useProfiles } from '../composables/useProfiles'
+import { useProfilesPanel } from '../composables/useProfilesPanel'
+import { profileBadges, profileDetails } from '../utils/profileBadges'
+
+// Which saved Profiles the next Job runs through. One toggle per Profile;
+// managing Profiles happens elsewhere (the Profiles panel).
+
+const selectedProfileIds = defineModel<string[]>('selectedProfileIds', { default: () => [] })
+const props = defineProps<{ disabled?: boolean }>()
+
+const { profiles } = useProfiles()
+const panel = useProfilesPanel()
+
+// Show the name filter only once the list is long enough to need it.
+const FILTER_THRESHOLD = 8
+const filterText = ref('')
+const showFilter = computed(() => profiles.value.length > FILTER_THRESHOLD)
+
+const chips = computed(() => {
+  const needle = filterText.value.trim().toLowerCase()
+  return profiles.value
+    .filter((profile) => !needle || profile.name.toLowerCase().includes(needle))
+    .map((profile) => ({
+      profile,
+      dimensions: profileBadges(profile).dimensions,
+      details: profileDetails(profile),
+      selected: selectedProfileIds.value.includes(profile.id),
+    }))
+})
+
+function toggle(id: string) {
+  if (props.disabled) return
+  selectedProfileIds.value = selectedProfileIds.value.includes(id)
+    ? selectedProfileIds.value.filter((selectedId) => selectedId !== id)
+    : [...selectedProfileIds.value, id]
+}
+</script>
+
+<template>
+  <div class="profile-chips">
+    <Button
+      v-if="profiles.length === 0"
+      type="button"
+      label="Create your first Profile"
+      icon="pi pi-plus"
+      severity="secondary"
+      outlined
+      size="small"
+      :disabled="disabled"
+      @click="panel.openCreate()"
+    />
+
+    <template v-else>
+      <InputText
+        v-if="showFilter"
+        v-model="filterText"
+        class="chips-filter"
+        size="small"
+        placeholder="Filter Profiles"
+        aria-label="Filter Profiles by name"
+        data-testid="profile-filter"
+        :disabled="disabled"
+      />
+
+      <Button
+        v-for="chip in chips"
+        :key="chip.profile.id"
+        v-tooltip.top="chip.details"
+        type="button"
+        class="profile-chip"
+        severity="secondary"
+        size="small"
+        :outlined="!chip.selected"
+        :aria-pressed="chip.selected"
+        :data-selected="chip.selected"
+        :disabled="disabled"
+        data-testid="profile-chip"
+        @click="toggle(chip.profile.id)"
+      >
+        <i :class="chip.selected ? 'pi pi-check-circle' : 'pi pi-circle'" aria-hidden="true" />
+        <span class="chip-name">{{ chip.profile.name }}</span>
+        <span class="chip-dims">{{ chip.dimensions }}</span>
+      </Button>
+
+      <p v-if="chips.length === 0" class="chips-nomatch">No Profiles match “{{ filterText }}”.</p>
+
+      <Button
+        type="button"
+        icon="pi pi-plus"
+        label="New"
+        severity="secondary"
+        text
+        size="small"
+        aria-label="New Profile"
+        :disabled="disabled"
+        @click="panel.openCreate()"
+      />
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.profile-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.chips-filter {
+  width: 11rem;
+}
+
+.profile-chip {
+  gap: 0.5rem;
+}
+
+.profile-chip[data-selected='true'] {
+  border-color: var(--p-primary-color);
+  background: color-mix(in srgb, var(--p-primary-color) 14%, var(--p-content-background));
+  color: var(--p-text-color);
+}
+
+.profile-chip[data-selected='true'] .pi {
+  color: var(--p-primary-color);
+}
+
+.profile-chip:not([data-selected='true']) .pi {
+  color: var(--p-text-muted-color);
+}
+
+.chip-name {
+  font-weight: 600;
+}
+
+.chip-dims {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--p-text-muted-color);
+}
+
+.chips-nomatch {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--p-text-muted-color);
+}
+</style>
