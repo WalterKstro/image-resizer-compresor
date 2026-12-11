@@ -2,7 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
 import sharp from 'sharp'
 import { createApp } from './app.js'
-import { buildJobForm, pngBuffer, startTestServer, submitAndAwaitJob } from './testSupport.js'
+import {
+  awaitJobEnd,
+  buildJobForm,
+  pngBuffer,
+  startTestServer,
+  submitAndAwaitResult,
+  submitJob,
+} from './testSupport.js'
 
 let server: Server
 let baseUrl: string
@@ -32,7 +39,7 @@ describe('POST /api/jobs validation', () => {
   })
 
   it('accepts a bare filename prefix and appends the sequential number', async () => {
-    const zip = await submitAndAwaitJob(
+    const result = await submitAndAwaitResult(
       baseUrl,
       buildJobForm({
         profiles: [{ name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
@@ -41,7 +48,7 @@ describe('POST /api/jobs validation', () => {
       }),
     )
 
-    expect(zip.file('thumbnail/banner_event1.jpg')).not.toBeNull()
+    expect(result.filename).toBe('banner_event1.jpg')
   })
 
   it('rejects a Job submitted with no Profiles', async () => {
@@ -55,9 +62,9 @@ describe('POST /api/jobs validation', () => {
 })
 
 describe('Job processing (happy path)', () => {
-  it('contain-resizes one image against one named Profile and delivers it in the ZIP', async () => {
+  it('contain-resizes one image against one named Profile', async () => {
     const input = await pngBuffer(200, 100)
-    const zip = await submitAndAwaitJob(
+    const result = await submitAndAwaitResult(
       baseUrl,
       buildJobForm({
         profiles: [{ name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 }],
@@ -66,11 +73,8 @@ describe('Job processing (happy path)', () => {
       }),
     )
 
-    const entry = zip.file('thumbnail/banner_event_1.jpg')
-    expect(entry).not.toBeNull()
-
-    const outputBuffer = Buffer.from((await entry!.async('nodebuffer')) as Buffer)
-    const metadata = await sharp(outputBuffer).metadata()
+    expect(result.filename).toBe('banner_event_1.jpg')
+    const metadata = await sharp(result.buffer).metadata()
 
     // 200x100 input, 50x50 box, min(50/200, 50/100) = 0.25 -> 50x25, never padded to 50x50.
     expect(metadata.width).toBe(50)
@@ -80,7 +84,7 @@ describe('Job processing (happy path)', () => {
 
   it('never upscales an image smaller than the Profile box', async () => {
     const input = await pngBuffer(20, 10)
-    const zip = await submitAndAwaitJob(
+    const result = await submitAndAwaitResult(
       baseUrl,
       buildJobForm({
         profiles: [{ name: 'archive', width: 100, height: 100, format: 'jpeg', compressionLevel: 80 }],
@@ -89,13 +93,58 @@ describe('Job processing (happy path)', () => {
       }),
     )
 
-    const entry = zip.file('archive/photo_1.jpg')
-    expect(entry).not.toBeNull()
-
-    const outputBuffer = Buffer.from((await entry!.async('nodebuffer')) as Buffer)
-    const metadata = await sharp(outputBuffer).metadata()
+    const metadata = await sharp(result.buffer).metadata()
 
     expect(metadata.width).toBe(20)
     expect(metadata.height).toBe(10)
+  })
+})
+
+describe('Job Result download', () => {
+  it('serves the output image itself, named from the Filename Prefix, for one image against one Profile', async () => {
+    const result = await submitAndAwaitResult(
+      baseUrl,
+      buildJobForm({
+        profiles: [{ name: 'web', width: 50, height: 50, format: 'webp', compressionLevel: 80 }],
+        filenamePrefix: 'banner_event_',
+        images: [{ blob: new Blob([await pngBuffer(80, 80)]), filename: 'photo.png' }],
+      }),
+    )
+
+    expect(result.contentType).toBe('image/webp')
+    expect(result.filename).toBe('banner_event_1.webp')
+    expect((await sharp(result.buffer).metadata()).format).toBe('webp')
+  })
+
+  it('serves a ZIP named from the Filename Prefix when the Job has more than one image', async () => {
+    const image = await pngBuffer(80, 80)
+    const result = await submitAndAwaitResult(
+      baseUrl,
+      buildJobForm({
+        filenamePrefix: 'banner_event_',
+        images: [
+          { blob: new Blob([image]), filename: 'a.png' },
+          { blob: new Blob([image]), filename: 'b.png' },
+        ],
+      }),
+    )
+
+    expect(result.contentType).toBe('application/zip')
+    expect(result.filename).toBe('banner_event.zip')
+  })
+
+  it('fails a one-image, one-Profile Job whose image cannot be processed, with the reason and nothing to download', async () => {
+    const { jobId } = await submitJob(
+      baseUrl,
+      buildJobForm({ images: [{ blob: new Blob([Buffer.from('not an image')]), filename: 'broken.png' }] }),
+    )
+
+    const final = await awaitJobEnd(baseUrl, jobId!)
+
+    expect(final.status).toBe('failed')
+    expect(final.error).toEqual(expect.any(String))
+    expect(final.error).not.toBe('')
+    const download = await fetch(`${baseUrl}/api/jobs/${jobId}/download`)
+    expect(download.status).toBe(404)
   })
 })

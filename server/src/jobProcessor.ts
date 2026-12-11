@@ -1,9 +1,9 @@
-import { buildJobArchive, type JobImage, type NamedProfile } from './jobArchive.js'
+import { buildJobResult, type JobImage, type NamedProfile } from './jobResult.js'
 import { beginProcessing, completeJob, failJob, reportProgress, type Job } from './job.js'
 
-export type { JobImage, NamedProfile } from './jobArchive.js'
+export type { JobImage, NamedProfile } from './jobResult.js'
 
-// Glue: run the pure archive build (jobArchive.ts) and thread its result and
+// Glue: run the pure Job Result build (jobResult.ts) and thread its result and
 // progress into the Job lifecycle (job.ts). No image logic, no store internals.
 export async function runJob(
   job: Job,
@@ -14,10 +14,15 @@ export async function runJob(
   beginProcessing(job.id)
 
   try {
-    const { zip, failures } = await buildJobArchive(images, profiles, filenamePrefix, (done) =>
+    const { result, failures } = await buildJobResult(images, profiles, filenamePrefix, (done) =>
       reportProgress(job.id, done),
     )
-    completeJob(job.id, zip, failures.length)
+    if (result) {
+      completeJob(job.id, result, failures.length)
+    } else {
+      // A one-image, one-Profile Job whose only pair failed: nothing to download.
+      failJob(job.id, failures[0]?.reason)
+    }
   } catch {
     failJob(job.id)
   }

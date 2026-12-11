@@ -43,7 +43,30 @@ test('creates a Profile inline, selects it, submits, and downloads the result', 
   await expect(page.getByText('Job complete')).toBeVisible({ timeout: 20000 })
 
   const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('golden_path.zip')
   const savedPath = await download.path()
   expect(savedPath).not.toBeNull()
   expect(statSync(savedPath!).size).toBeGreaterThan(0)
+})
+
+test('downloads the image itself, not a ZIP, when the Job is one image against one Profile', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+
+  await page.getByRole('button', { name: 'New Profile' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.locator('input[name="name"]').fill('e2e-single')
+  await dialog.getByRole('button', { name: 'Create Profile' }).click()
+
+  await page.getByTestId('job-file-input').setInputFiles([
+    { name: 'photo.png', mimeType: 'image/png', buffer: PNG_1PX },
+  ])
+  await page.locator('input[name="filenamePrefix"]').fill('single_')
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Submit Job' }).click()
+
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('single_1.jpg')
 })

@@ -1,5 +1,5 @@
 import { validateProfileConfig } from './profileSchema.js'
-import type { NamedProfile } from './jobArchive.js'
+import type { NamedProfile } from './jobResult.js'
 
 export function validateProfiles(profiles: unknown): string | null {
   if (!Array.isArray(profiles) || profiles.length === 0) {

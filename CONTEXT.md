@@ -9,8 +9,12 @@ A saved, named configuration of target dimensions (width/height), Fit Mode, comp
 _Avoid_: Preset, template.
 
 **Job**:
-A single batch run: a set of uploaded images processed against one or more selected Profiles, producing one downloadable ZIP.
+A single batch run: a set of uploaded images processed against one or more selected Profiles, producing one Job Result.
 _Avoid_: Batch, run, task.
+
+**Job Result**:
+The one file the user downloads when a Job finishes. When the Job is exactly one image against exactly one Profile, it is that output image itself; in every other case it is a ZIP holding all outputs in per-Profile folders. A one-image, one-Profile Job whose image fails has no Job Result.
+_Avoid_: Download, output, archive.
 
 **Filename Prefix**:
 A required, Job-level literal string that every output filename starts with; a sequential number is then appended automatically. Not tied to any Profile, and does not reference the original filename.

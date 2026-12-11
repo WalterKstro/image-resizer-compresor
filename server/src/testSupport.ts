@@ -50,31 +50,57 @@ export async function pollJobStatus(baseUrl: string, jobId: string) {
     status: string
     progress: { done: number; total: number }
     failureCount?: number
+    error?: string
   }
 }
 
-export async function submitAndAwaitJob(baseUrl: string, form: FormData): Promise<JSZip> {
+// Polls until the Job reaches a terminal state and returns that final status.
+export async function awaitJobEnd(baseUrl: string, jobId: string) {
+  let body: Awaited<ReturnType<typeof pollJobStatus>>
+  do {
+    body = await pollJobStatus(baseUrl, jobId)
+    if (body.status !== 'completed' && body.status !== 'failed') {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+  } while (body.status !== 'completed' && body.status !== 'failed')
+  return body
+}
+
+export interface DownloadedJobResult {
+  contentType: string | null
+  filename: string | null
+  buffer: Buffer
+}
+
+// Submits a Job, waits for it to complete, and downloads its Job Result as
+// served: the output image itself for one image × one Profile, else a ZIP.
+export async function submitAndAwaitResult(baseUrl: string, form: FormData): Promise<DownloadedJobResult> {
   const { status, jobId } = await submitJob(baseUrl, form)
   if (status !== 202 || !jobId) {
     throw new Error(`expected Job submission to succeed with 202, got ${status}`)
   }
 
-  let jobStatus: string
-  do {
-    const body = await pollJobStatus(baseUrl, jobId)
-    jobStatus = body.status
-    if (jobStatus !== 'completed' && jobStatus !== 'failed') {
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-  } while (jobStatus !== 'completed' && jobStatus !== 'failed')
-
-  if (jobStatus === 'failed') {
-    throw new Error('expected Job to complete, but it failed')
+  const final = await awaitJobEnd(baseUrl, jobId)
+  if (final.status === 'failed') {
+    throw new Error(`expected Job to complete, but it failed: ${final.error}`)
   }
 
-  const downloadResponse = await fetch(`${baseUrl}/api/jobs/${jobId}/download`)
-  const zipBuffer = Buffer.from(await downloadResponse.arrayBuffer())
-  return JSZip.loadAsync(zipBuffer)
+  const response = await fetch(`${baseUrl}/api/jobs/${jobId}/download`)
+  const disposition = response.headers.get('content-disposition')
+  return {
+    contentType: response.headers.get('content-type'),
+    filename: disposition?.match(/filename="([^"]+)"/)?.[1] ?? null,
+    buffer: Buffer.from(await response.arrayBuffer()),
+  }
+}
+
+// For Jobs whose Job Result is a ZIP (more than one image × Profile pair).
+export async function submitAndAwaitJob(baseUrl: string, form: FormData): Promise<JSZip> {
+  const result = await submitAndAwaitResult(baseUrl, form)
+  if (result.contentType !== 'application/zip') {
+    throw new Error(`expected a ZIP Job Result, got ${result.contentType}`)
+  }
+  return JSZip.loadAsync(result.buffer)
 }
 
 export async function pngBuffer(

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
 import sharp from 'sharp'
 import { createApp } from './app.js'
-import { buildJobForm, pngBuffer, startTestServer, submitAndAwaitJob } from './testSupport.js'
+import { buildJobForm, pngBuffer, startTestServer, submitAndAwaitResult } from './testSupport.js'
 
 let server: Server
 let baseUrl: string
@@ -18,9 +18,9 @@ afterAll(() => {
 async function outputMetadata(
   profiles: unknown,
   image: Buffer,
-  entryPath: string,
+  expectedFilename: string,
 ): Promise<{ buffer: Buffer; meta: sharp.Metadata }> {
-  const zip = await submitAndAwaitJob(
+  const result = await submitAndAwaitResult(
     baseUrl,
     buildJobForm({
       profiles,
@@ -28,10 +28,8 @@ async function outputMetadata(
       images: [{ blob: new Blob([image]), filename: 'src.png' }],
     }),
   )
-  const entry = zip.file(entryPath)
-  expect(entry).not.toBeNull()
-  const buffer = Buffer.from((await entry!.async('nodebuffer')) as Buffer)
-  return { buffer, meta: await sharp(buffer).metadata() }
+  expect(result.filename).toBe(expectedFilename)
+  return { buffer: result.buffer, meta: await sharp(result.buffer).metadata() }
 }
 
 describe('Fit Mode: contain (default)', () => {
@@ -39,7 +37,7 @@ describe('Fit Mode: contain (default)', () => {
     const { meta } = await outputMetadata(
       [{ name: 'p', width: 50, height: 50, fit: 'contain', format: 'png', compressionLevel: 80 }],
       await pngBuffer(200, 100),
-      'p/out_1.png',
+      'out_1.png',
     )
     expect(meta.width).toBe(50)
     expect(meta.height).toBe(25)
@@ -49,7 +47,7 @@ describe('Fit Mode: contain (default)', () => {
     const { meta } = await outputMetadata(
       [{ name: 'p', width: 50, height: 50, format: 'png', compressionLevel: 80 }],
       await pngBuffer(200, 100),
-      'p/out_1.png',
+      'out_1.png',
     )
     expect(meta.width).toBe(50)
     expect(meta.height).toBe(25)
@@ -59,7 +57,7 @@ describe('Fit Mode: contain (default)', () => {
     const { meta } = await outputMetadata(
       [{ name: 'p', width: 100, height: 100, fit: 'contain', format: 'png', compressionLevel: 80 }],
       await pngBuffer(20, 10),
-      'p/out_1.png',
+      'out_1.png',
     )
     expect(meta.width).toBe(20)
     expect(meta.height).toBe(10)
@@ -71,7 +69,7 @@ describe('Fit Mode: cover', () => {
     const { meta } = await outputMetadata(
       [{ name: 'p', width: 100, height: 100, fit: 'cover', format: 'png', compressionLevel: 80 }],
       await pngBuffer(200, 100),
-      'p/out_1.png',
+      'out_1.png',
     )
     expect(meta.width).toBe(100)
     expect(meta.height).toBe(100)
@@ -81,7 +79,7 @@ describe('Fit Mode: cover', () => {
     const { meta } = await outputMetadata(
       [{ name: 'p', width: 100, height: 100, fit: 'cover', format: 'png', compressionLevel: 80 }],
       await pngBuffer(20, 10),
-      'p/out_1.png',
+      'out_1.png',
     )
     expect(meta.width).toBe(100)
     expect(meta.height).toBe(100)
@@ -105,7 +103,7 @@ describe('Fit Mode: pad', () => {
         },
       ],
       await pngBuffer(200, 100, { r: 255, g: 0, b: 0 }),
-      'p/out_1.png',
+      'out_1.png',
     )
     expect(meta.width).toBe(100)
     expect(meta.height).toBe(100)
@@ -129,7 +127,7 @@ describe('Fit Mode: pad', () => {
         },
       ],
       await pngBuffer(200, 100, { r: 255, g: 0, b: 0 }),
-      'p/out_1.jpg',
+      'out_1.jpg',
     )
     const { data } = await sharp(buffer).raw().toBuffer({ resolveWithObject: true })
     expect(data[0]).toBeGreaterThan(240)
@@ -143,7 +141,7 @@ describe('Fit Mode: stretch', () => {
     const { meta } = await outputMetadata(
       [{ name: 'p', width: 80, height: 80, fit: 'stretch', format: 'png', compressionLevel: 80 }],
       await pngBuffer(200, 100),
-      'p/out_1.png',
+      'out_1.png',
     )
     expect(meta.width).toBe(80)
     expect(meta.height).toBe(80)

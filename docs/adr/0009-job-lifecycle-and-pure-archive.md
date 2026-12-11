@@ -32,3 +32,12 @@ We split it two ways:
 - HTTP behaviour and the `GET /api/jobs/:id` response shape are unchanged;
   the existing HTTP-level tests all still pass untouched.
 - `runJob` no longer takes `retentionMs`.
+
+## Update (ticket 14)
+
+`jobArchive.ts` / `buildJobArchive` became `jobResult.ts` / `buildJobResult`,
+returning `{ result: JobResult | null, failures }` instead of `{ zip, failures }`:
+a one-image × one-Profile Job's Job Result is the output image itself, not a
+ZIP. `job.ts` stores that `JobResult` (buffer, filename, content type) in place
+of `zipBuffer`, and `failJob` takes an optional reason. The pure-core split
+described above is unchanged.

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { JobResult } from './jobResult.js'
 
 // The Job lifecycle: one module owning the state machine
 // (pending → processing → completed | failed), the progress counter, and the
@@ -17,8 +18,10 @@ export interface Job {
   id: string
   status: JobStatus
   progress: JobProgress
-  zipBuffer?: Buffer
+  result?: JobResult
   failureCount?: number
+  // Why the Job failed, when there is a reason worth showing the user.
+  error?: string
 }
 
 // Retention is decided when the Job is born, so it rides along on the record
@@ -56,19 +59,20 @@ export function reportProgress(id: string, done: number): void {
   if (job) job.progress = { done, total: job.progress.total }
 }
 
-export function completeJob(id: string, zipBuffer: Buffer, failureCount: number): void {
+export function completeJob(id: string, result: JobResult, failureCount: number): void {
   const job = jobs.get(id)
   if (!job) return
   job.status = 'completed'
-  job.zipBuffer = zipBuffer
+  job.result = result
   job.failureCount = failureCount
   scheduleCleanup(job)
 }
 
-export function failJob(id: string): void {
+export function failJob(id: string, error?: string): void {
   const job = jobs.get(id)
   if (!job) return
   job.status = 'failed'
+  job.error = error
   scheduleCleanup(job)
 }
 

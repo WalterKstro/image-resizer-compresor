@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import JobSubmissionView from '../components/JobSubmissionView.vue'
 import { __resetProfilesForTests, useProfiles } from '../composables/useProfiles'
 import type { ProfileInput } from '../types/profile'
@@ -116,5 +116,65 @@ describe('JobSubmissionView — filename prefix field', () => {
     await wrapper.find('[data-testid="profile-option"]').trigger('click')
 
     expect(wrapper.find('[data-testid="filename-preview"]').text()).toContain('img_1.webp')
+  })
+})
+
+describe('JobSubmissionView — Job outcome', () => {
+  let clickSpy: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    localStorage.clear()
+    __resetProfilesForTests()
+    clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    wrapper?.unmount()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  // The server answers POST /api/jobs with a jobId, then every status poll
+  // with `status`.
+  function stubJobApi(status: Record<string, unknown>) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        Response.json(init?.method === 'POST' ? { jobId: 'job-1' } : status, {
+          status: init?.method === 'POST' ? 202 : 200,
+        }),
+      ),
+    )
+  }
+
+  async function submitOneImage() {
+    seed('web')
+    wrapper = mount(JobSubmissionView, { attachTo: document.body })
+    await wrapper.find('[data-testid="profile-option"]').trigger('click')
+    await wrapper.find('input[name="filenamePrefix"]').setValue('banner_event_')
+
+    const input = wrapper.find('[data-testid="job-file-input"]')
+    const file = new File([new Uint8Array([0])], 'broken.png', { type: 'image/png' })
+    Object.defineProperty(input.element, 'files', { value: [file] })
+    await input.trigger('change')
+
+    await wrapper.find('button[type="submit"]').trigger('click')
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    await flushPromises()
+  }
+
+  it('shows why a one-image Job failed and starts no download', async () => {
+    stubJobApi({
+      status: 'failed',
+      progress: { done: 1, total: 1 },
+      error: 'Input buffer contains unsupported image format',
+    })
+
+    await submitOneImage()
+
+    expect(wrapper.text()).toContain(
+      'The image could not be processed: Input buffer contains unsupported image format',
+    )
+    expect(clickSpy).not.toHaveBeenCalled()
   })
 })

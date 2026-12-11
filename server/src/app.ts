@@ -3,7 +3,7 @@ import multer from 'multer'
 import { isValidFilenamePrefix } from './filenamePrefix.js'
 import { startJob, getJob } from './job.js'
 import { runJob } from './jobProcessor.js'
-import type { NamedProfile } from './jobArchive.js'
+import type { NamedProfile } from './jobResult.js'
 import { validateProfiles } from './profileValidation.js'
 import { getDefaultLimits, getDefaultRetentionMs, type Limits } from './config.js'
 
@@ -85,17 +85,20 @@ export function createApp(options: CreateAppOptions = {}): Express {
       res.status(404).json({ error: 'Job not found' })
       return
     }
-    res.json({ status: job.status, progress: job.progress, failureCount: job.failureCount })
+    res.json({ status: job.status, progress: job.progress, failureCount: job.failureCount, error: job.error })
   })
 
   app.get('/api/jobs/:jobId/download', (req, res) => {
     const job = getJob(req.params.jobId)
-    if (!job || job.status !== 'completed' || !job.zipBuffer) {
+    if (!job || job.status !== 'completed' || !job.result) {
       res.status(404).json({ error: 'Job result not available' })
       return
     }
-    res.setHeader('Content-Type', 'application/zip')
-    res.send(job.zipBuffer)
+    // res.attachment sets Content-Disposition (RFC 6266-encoded filename); the
+    // explicit Content-Type follows the Job Result, not the extension lookup.
+    res.attachment(job.result.filename)
+    res.setHeader('Content-Type', job.result.contentType)
+    res.send(job.result.buffer)
   })
 
   const handleUploadErrors: ErrorRequestHandler = (err, _req, res, next) => {

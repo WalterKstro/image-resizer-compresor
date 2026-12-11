@@ -26,3 +26,12 @@ export function renderFilename(
   const extension = EXTENSION_BY_FORMAT[format] ?? format
   return `${filenamePrefix.trim()}${padded}.${extension}`
 }
+
+// The ZIP Job Result is named after the prefix with its trailing separators
+// (`_`, `-`, `.`, spaces) dropped: `banner_event_` → `banner_event.zip`. A prefix
+// made only of separators would leave nothing, so it is then used as-is.
+export function renderZipFilename(filenamePrefix: string): string {
+  const trimmed = filenamePrefix.trim()
+  const base = trimmed.replace(/[_\-. ]+$/, '')
+  return `${base || trimmed}.zip`
+}

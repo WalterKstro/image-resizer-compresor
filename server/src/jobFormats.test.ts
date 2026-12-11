@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
 import sharp from 'sharp'
 import { createApp } from './app.js'
-import { buildJobForm, startTestServer, submitAndAwaitJob } from './testSupport.js'
+import { buildJobForm, startTestServer, submitAndAwaitResult } from './testSupport.js'
 
 let server: Server
 let baseUrl: string
@@ -24,7 +24,7 @@ async function encode(format: 'jpeg' | 'png' | 'webp' | 'gif'): Promise<Buffer> 
 describe('Input format acceptance', () => {
   it.each(['jpeg', 'png', 'webp', 'gif'] as const)('accepts %s input and converts it to the Profile format', async (inputFormat) => {
     const input = await encode(inputFormat)
-    const zip = await submitAndAwaitJob(
+    const result = await submitAndAwaitResult(
       baseUrl,
       buildJobForm({
         profiles: [{ name: 'out', width: 100, height: 100, format: 'jpeg', compressionLevel: 80 }],
@@ -33,10 +33,8 @@ describe('Input format acceptance', () => {
       }),
     )
 
-    const entry = zip.file(`out/${inputFormat}_1.jpg`)
-    expect(entry).not.toBeNull()
-    const output = Buffer.from((await entry!.async('nodebuffer')) as Buffer)
-    const metadata = await sharp(output).metadata()
+    expect(result.filename).toBe(`${inputFormat}_1.jpg`)
+    const metadata = await sharp(result.buffer).metadata()
     expect(metadata.format).toBe('jpeg')
     expect(metadata.width).toBe(40)
     expect(metadata.height).toBe(20)
@@ -54,7 +52,7 @@ describe('Input format acceptance', () => {
 
 async function submitSingleOutput(outputFormat: 'png' | 'webp' | 'avif') {
   const input = await encode('jpeg')
-  const zip = await submitAndAwaitJob(
+  const result = await submitAndAwaitResult(
     baseUrl,
     buildJobForm({
       profiles: [{ name: 'out', width: 100, height: 100, format: outputFormat, compressionLevel: 80 }],
@@ -63,9 +61,7 @@ async function submitSingleOutput(outputFormat: 'png' | 'webp' | 'avif') {
     }),
   )
 
-  const filenames = Object.keys(zip.files).filter((name) => !zip.files[name]!.dir)
-  expect(filenames).toHaveLength(1)
-  return Buffer.from((await zip.file(filenames[0]!)!.async('nodebuffer')) as Buffer)
+  return result.buffer
 }
 
 describe('Output format support', () => {
@@ -96,7 +92,7 @@ describe('EXIF orientation and metadata', () => {
       .withMetadata({ orientation: 6 })
       .toBuffer()
 
-    const zip = await submitAndAwaitJob(
+    const result = await submitAndAwaitResult(
       baseUrl,
       buildJobForm({
         profiles: [{ name: 'out', width: 400, height: 400, format: 'jpeg', compressionLevel: 80 }],
@@ -105,8 +101,7 @@ describe('EXIF orientation and metadata', () => {
       }),
     )
 
-    const entry = zip.file('out/rotated_1.jpg')
-    const output = Buffer.from((await entry!.async('nodebuffer')) as Buffer)
+    const output = result.buffer
     const metadata = await sharp(output).metadata()
 
     expect(metadata.width).toBe(50)
@@ -129,7 +124,7 @@ describe('Animated input flattening', () => {
       .toBuffer()
     const animatedGif = await sharp([redFrame, blueFrame], { join: { animated: true } }).gif().toBuffer()
 
-    const zip = await submitAndAwaitJob(
+    const result = await submitAndAwaitResult(
       baseUrl,
       buildJobForm({
         profiles: [{ name: 'out', width: 100, height: 100, format: 'jpeg', compressionLevel: 80 }],
@@ -138,8 +133,7 @@ describe('Animated input flattening', () => {
       }),
     )
 
-    const entry = zip.file('out/anim_1.jpg')
-    const output = Buffer.from((await entry!.async('nodebuffer')) as Buffer)
+    const output = result.buffer
     const metadata = await sharp(output).metadata()
 
     // Single first frame, not the 2-frame stacked height animated reads would produce.

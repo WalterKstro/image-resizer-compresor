@@ -17,6 +17,8 @@ interface JobStatusResponse {
   status: 'pending' | 'processing' | 'completed' | 'failed'
   progress: { done: number; total: number }
   failureCount?: number
+  // Set when a one-image, one-Profile Job's image could not be processed.
+  error?: string
 }
 
 // The processing config sent to the server: the ProfileConfig slice (no
@@ -73,7 +75,9 @@ export function useJobSubmission() {
       }
 
       if (body.status === 'failed') {
-        error.value = 'The Job failed to process.'
+        error.value = body.error
+          ? `The image could not be processed: ${body.error}`
+          : 'The Job failed to process.'
         uiStatus.value = 'failed'
         return
       }

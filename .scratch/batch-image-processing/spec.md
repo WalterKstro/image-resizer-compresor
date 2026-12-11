@@ -57,7 +57,7 @@ A personal, self-hosted web app where the user uploads a batch of images and run
 25. As a user, I want to see my Job's progress while it processes (e.g. "23 of 30 done"), so that I know it's working and roughly how much longer it'll take.
 26. As a user, I want a Job to keep processing the rest of my batch even if one image/Profile combination fails, so that one bad file doesn't cost me every other result.
 27. As a user, I want a report of which image/Profile combinations failed and why, so that I can identify and fix problem files myself.
-28. As a user, I want my finished Job's results delivered as a single ZIP file, so that I don't have to download dozens of files individually.
+28. As a user, I want my finished Job's results delivered as a single ZIP file, so that I don't have to download dozens of files individually — except when the Job is exactly one image against one Profile, where I want the output image itself rather than a ZIP around it (ticket 14).
 29. As a user, I want the ZIP organized into one subfolder per Profile (and one for the Open Profile), so that I can tell which output belongs to which preset at a glance.
 30. As a user, I want output filenames generated from my filename prefix with a sequential number appended (e.g. `banner_event_1.jpg`, `banner_event_2.jpg`), so that my files follow a convention I control.
 31. As a user, I want the sequential number zero-padded appropriately for the batch size, so that my files still sort correctly in a file browser once I pass 9, 99, etc. items.
@@ -88,7 +88,7 @@ A personal, self-hosted web app where the user uploads a batch of images and run
   - `padColor` is a hex colour string or the literal `transparent`; it is only meaningful when `fit` is `pad`, and defaults to `#ffffff`.
   - Rejects with a validation error if: `filenamePrefix` is missing or empty (after trim); `profiles` is empty; a named profile uses the reserved name `custom` or `open`; `width` or `height` is missing/non-positive; `fit` is present but not one of the four allowed values; `padColor` is present but not a valid hex colour or `transparent`; the batch exceeds configured file-count or per-file size limits.
 - `GET /api/jobs/:jobId` — returns Job status (`pending` / `processing` / `completed` / `failed`), progress as `(done, total)` counted over every `(image, profile)` pair, and a download reference once complete.
-- `GET /api/jobs/:jobId/download` — streams the result ZIP.
+- `GET /api/jobs/:jobId/download` — serves the Job Result with `Content-Disposition`: the output image itself (`<filenamePrefix>1.<ext>`, format-specific `Content-Type`) when the Job is exactly one image × one Profile, otherwise the ZIP, named after the Filename Prefix with trailing `_`/`-`/`.`/space separators dropped (`banner_event_` → `banner_event.zip`; a separators-only prefix is used as-is). If a one-image × one-Profile Job's image fails, the Job is `failed`, `GET /api/jobs/:jobId` carries the reason in `error`, and there is nothing to download (ticket 14).
 
 **Job processing**
 
