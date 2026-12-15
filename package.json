@@ -4,20 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "run-p dev:web dev:server",
-    "dev:web": "vite",
+    "dev": "bun run --parallel dev:web dev:server",
+    "dev:web": "bun --bun run vite",
     "dev:server": "cd server && bun run dev",
-    "postinstall": "cd server && bun install",
-    "build": "run-p type-check \"build-only {@}\" --",
-    "preview": "vite preview",
-    "test:unit": "vitest",
-    "test:e2e": "playwright test",
-    "build-only": "vite build",
-    "type-check": "vue-tsc --build",
-    "lint": "run-s \"lint:*\"",
-    "lint:oxlint": "oxlint . --fix",
-    "lint:eslint": "eslint . --fix --cache",
-    "format": "oxfmt src/"
+    "postinstall": "cd server && bun install --frozen-lockfile",
+    "build": "bun run type-check && bun run build-only",
+    "preview": "bun --bun run vite preview",
+    "test:unit": "bun --bun run vitest",
+    "test:e2e": "bun --bun run playwright test",
+    "build-only": "bun --bun run vite build",
+    "type-check": "bun scripts/vue-tsc.mjs --build",
+    "lint": "bun run --sequential lint:oxlint lint:eslint",
+    "lint:oxlint": "bun --bun run oxlint . --fix",
+    "lint:eslint": "bun --bun run eslint . --fix --cache",
+    "format": "bun --bun run oxfmt src/"
   },
   "dependencies": {
     "@primevue/themes": "4.5.4",
@@ -43,7 +43,6 @@
     "eslint-plugin-vue": "~10.9.2",
     "jiti": "^2.7.0",
     "jsdom": "^29.1.1",
-    "npm-run-all2": "^9.0.2",
     "oxfmt": "^0.59.0",
     "oxlint": "~1.74.0",
     "typescript": "~6.0.0",
@@ -55,7 +54,7 @@
     "vue-tsc": "^3.3.7"
   },
   "engines": {
-    "node": "^22.18.0 || >=24.12.0"
+    "bun": ">=1.4.2"
   },
   "overrides": {
     "vue": "rc",
@@ -71,5 +70,6 @@
     "@vue/server-renderer": "rc",
     "@vue/shared": "rc",
     "@vue/compat": "rc"
-  }
+  },
+  "packageManager": "bun@1.4.2"
 }

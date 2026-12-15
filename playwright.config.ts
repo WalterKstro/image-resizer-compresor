@@ -1,6 +1,9 @@
 import process from 'node:process'
 import { defineConfig, devices } from '@playwright/test'
 
+const webPort = Number(process.env.E2E_WEB_PORT ?? (process.env.CI ? 4173 : 5173))
+const apiPort = Number(process.env.E2E_API_PORT ?? 3000)
+
 /**
  * Read environment variables from file.
  * https://github.com/motdotla/dotenv
@@ -34,7 +37,7 @@ export default defineConfig({
     /* Maximum time each action such as `click()` can take. Defaults to 0 (no limit). */
     actionTimeout: 0,
     /* Base URL to use in actions like `await page.goto('/')`. */
-    baseURL: process.env.CI ? 'http://localhost:4173' : 'http://localhost:5173',
+    baseURL: `http://localhost:${webPort}`,
 
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
@@ -97,7 +100,7 @@ export default defineConfig({
   // outputDir: 'test-results/',
 
   /* Run the local dev servers before starting the tests: the Vue frontend
-   * and the Node/sharp backend it proxies /api requests to (see vite.config.ts). */
+   * and the Bun/sharp backend it proxies /api requests to (see vite.config.ts). */
   webServer: [
     {
       /**
@@ -105,14 +108,16 @@ export default defineConfig({
        * Use the preview server on CI for more realistic testing.
        * Playwright will re-use the local server if there is already a dev-server running.
        */
-      command: process.env.CI ? 'npm run preview' : 'npm run dev',
-      port: process.env.CI ? 4173 : 5173,
+      command: `bun run ${process.env.CI ? 'preview' : 'dev:web'} --port ${webPort} --strictPort`,
+      env: { API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` },
+      port: webPort,
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: process.env.CI ? 'npm run build && npm run start' : 'npm run dev',
+      command: process.env.CI ? 'bun run start' : 'bun run dev',
+      env: { PORT: String(apiPort) },
       cwd: 'server',
-      port: 3000,
+      port: apiPort,
       reuseExistingServer: !process.env.CI,
     },
   ],

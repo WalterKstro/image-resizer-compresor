@@ -8,8 +8,7 @@
 # Keep `runtime` as the LAST stage: builders that don't pick a target
 # (Railway) build the final stage.
 
-FROM node:22-bookworm-slim AS deps
-RUN npm install -g bun
+FROM oven/bun:1.4.2 AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY server/package.json server/bun.lock ./server/
@@ -28,6 +27,15 @@ COPY . .
 RUN bun run build-only
 
 FROM caddy:2.10-alpine AS runtime
+# Run Caddy unprivileged. It listens on 8080, so the binary's
+# cap_net_bind_service file capability is dropped: on platforms that remove
+# that capability from containers, exec would otherwise fail with EPERM.
+RUN apk add --no-cache --virtual .setcap libcap-setcap \
+  && setcap -r /usr/bin/caddy \
+  && apk del .setcap \
+  && addgroup -S caddy && adduser -S -G caddy -H -s /sbin/nologin caddy \
+  && chown -R caddy:caddy /data /config
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/dist /app/dist
+USER caddy
 EXPOSE 8080

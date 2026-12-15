@@ -1,34 +1,59 @@
 #!/usr/bin/env bash
-# Builds the backend Docker image and verifies sharp/libvips works inside the
-# container. This is deliberately not a Vitest test — the Docker/libheif
-# build is a build/deployment concern (see docs/adr/0001 and
-# .scratch/batch-image-processing/issues/01-backend-docker-scaffold.md).
+# Exercise the production stack without touching an existing Compose project.
 set -euo pipefail
-
 cd "$(dirname "$0")/.."
 
-IMAGE_TAG="image-resizer-server:smoke-test"
+export COMPOSE_PROFILES=prod WEB_PORT=127.0.0.1:0
+compose=(docker compose -p "resizer-smoke-$$")
+cleanup() {
+  if [[ $? != 0 ]]; then
+    "${compose[@]}" logs --tail=50 || true
+  fi
+  "${compose[@]}" down --volumes --rmi all
+}
+trap cleanup EXIT
 
-echo "Building Docker image..."
-docker build -t "$IMAGE_TAG" ./server
-
-echo "Running container smoke test..."
-docker run --rm "$IMAGE_TAG" node --input-type=module -e "
+"${compose[@]}" up --build --wait --wait-timeout 120
+# Run from the API container so the host needs only Docker.
+"${compose[@]}" exec -T api bun - <<'JS'
+import assert from 'node:assert/strict'
+import { setTimeout as sleep } from 'node:timers/promises'
 import sharp from 'sharp'
 
-const input = await sharp({
-  create: { width: 10, height: 10, channels: 3, background: { r: 0, g: 0, b: 0 } },
-})
-  .png()
-  .toBuffer()
-
-const output = await sharp(input).resize(5, 5).toBuffer()
-const metadata = await sharp(output).metadata()
-
-if (metadata.width !== 5 || metadata.height !== 5) {
-  console.error('Smoke test FAILED: unexpected output dimensions', metadata)
-  process.exit(1)
+async function request(path, options) {
+  const response = await fetch('http://web:8080' + path, {
+    signal: AbortSignal.timeout(10000), ...options,
+  })
+  if (!response.ok) throw Error(path + ' ' + response.status + ' ' + await response.text())
+  return response
 }
 
-console.log('Smoke test passed: sharp resize works inside the container.')
-"
+const html = await (await request('/')).text()
+assert.match(html, /id="app"/)
+const script = html.match(/src="(\/assets\/[^"]+\.js)"/)?.[1]
+assert.ok(script)
+assert.match((await request(script)).headers.get('content-type'), /javascript/)
+assert.equal((await (await request('/api/health')).json()).status, 'ok')
+
+const png = await sharp({
+  create: { width: 100, height: 100, channels: 3, background: '#112233' },
+}).png().toBuffer()
+const body = new FormData()
+body.append('images', new Blob([png], { type: 'image/png' }), 'input.png')
+body.append('filenamePrefix', 'smoke_')
+body.append('profiles', JSON.stringify([
+  { name: 'thumbnail', width: 50, height: 50, format: 'jpeg', compressionLevel: 80 },
+]))
+const { jobId } = await (await request('/api/jobs', { method: 'POST', body })).json()
+const path = '/api/jobs/' + jobId
+for (let attempt = 0; ; attempt++) {
+  const job = await (await request(path)).json()
+  if (job.status === 'completed') break
+  if (job.status === 'failed' || attempt >= 100) throw Error(JSON.stringify(job))
+  await sleep(100)
+}
+const result = await request(path + '/download')
+const { width, height, format } = await sharp(Buffer.from(await result.arrayBuffer())).metadata()
+assert.deepEqual([width, height, format], [50, 50, 'jpeg'])
+console.log('Passed: Vue assets, Caddy proxy, API and PNG to 50x50 JPEG conversion.')
+JS

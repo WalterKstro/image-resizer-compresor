@@ -9,14 +9,14 @@ Choose **Convert & compress** to keep each image’s original dimensions. Select
 | Service | What it is | Development | Production |
 |---|---|---|---|
 | **web** | Vue 3 SPA (Vite). In production, Caddy serves the built `dist/` and proxies `/api/*` to the API (`Caddyfile`) | Vite dev server on `:5173`, proxies `/api/*` to the API | Caddy on `:8080` |
-| **api** | Express API in `server/`. Processes images with sharp/libvips | `tsx watch` on `:3000` | Node on `:3000`, internal only |
+| **api** | Express API in `server/`. Processes images with sharp/libvips | `bun --watch` on `:3000` | Bun on `:3000`, internal only |
 
 There is no database. Profiles live in the browser's `localStorage`, and Jobs and their ZIPs live in API memory for one hour (ADR-0002, ADR-0009). That's why the API gets a memory cap.
 
 Image build files:
 
 - `Dockerfile` (repo root): **web** image. Stages: `deps` → `dev` · `build` → `runtime` (Caddy).
-- `server/Dockerfile`: **api** image. Stages: `builder` → `dev` · `runtime`.
+- `server/Dockerfile`: **api** image. Both stages run TypeScript directly. The `dev` stage watches source changes. The `runtime` stage installs production dependencies only and runs as the unprivileged `bun` user.
 - `docker-compose.yml`: one file with two profiles, **`dev`** and **`prod`**.
 
 `runtime` is always the last stage in both Dockerfiles. A build that doesn't pick a target (Railway) produces the production image.
@@ -26,7 +26,9 @@ Image build files:
 | For | You need |
 |---|---|
 | Docker (recommended) | Docker with **Compose v2.24+**. Use the `docker compose` plugin, not the legacy `docker-compose` binary |
-| Running without Docker | [Bun](https://bun.sh) 1.x and Node `^22.18.0` or `>=24.12.0` |
+| Running without Docker | [Bun](https://bun.sh) 1.4.2 (same version as the Docker images) |
+
+Bun installs dependencies, runs Vite, and executes the Express API. The CLI scripts use `--bun` to keep tools with Node shebangs on Bun. The `node:*` imports and `@types/node` describe APIs that Bun implements. The production web container only runs Caddy.
 
 ## Configuration
 
@@ -39,6 +41,9 @@ cp .env.example .env
 | Variable | Default | Used by | Purpose |
 |---|---|---|---|
 | `COMPOSE_PROFILES` | `dev` | docker compose | Which profile `docker compose up` starts: `dev` or `prod` |
+| `WEB_PORT` | `8080` | docker compose | Host port for Caddy in production |
+| `VITE_PORT` | `5173` | docker compose | Host port for Vite in development |
+| `API_DEV_PORT` | `3000` | docker compose | Host port for direct API access in development |
 | `API_MEM_LIMIT` | `2g` | docker compose | Memory cap for the API container |
 | `MAX_FILE_COUNT` | `200` | api | Max images per Job |
 | `MAX_FILE_SIZE_BYTES` | `52428800` (50 MB) | api | Max size per image |
@@ -68,7 +73,7 @@ cp .env.example .env    # COMPOSE_PROFILES=dev
 docker compose up --build
 ```
 
-> **The first build takes several minutes** because it compiles libvips from source. Nothing listens on `:5173` until it finishes. `web-dev` also waits until the API passes its healthcheck. The app is ready when the logs show `image-resizer server listening on port 3000` and `VITE vX.Y.Z ready`. Later builds use the cache.
+> The first build downloads the base images and installs dependencies, including the Linux binaries for sharp and libvips. Nothing listens on `:5173` until it finishes. `web-dev` also waits until the API passes its healthcheck. The app is ready when the logs show `image-resizer server listening on port 3000` and `VITE vX.Y.Z ready`. Later builds use the cache.
 
 **3. Open the app**
 
@@ -96,7 +101,7 @@ docker compose down                      # stop and remove the containers
 | You changed… | What to do |
 |---|---|
 | Frontend code (`src/`, `index.html`, `vite.config.ts`) | Nothing. Vite hot-reloads (the whole repo is mounted) |
-| API code (`server/src/`) | Nothing. `tsx watch` restarts the API |
+| API code (`server/src/`) | Nothing. `bun --watch` restarts the API |
 | `package.json` / `bun.lock` (root or `server/`) | `docker compose up --build --renew-anon-volumes` |
 | A `Dockerfile` | `docker compose up --build` |
 | `.env` | `docker compose up -d` (recreates the containers that use it) |
@@ -134,7 +139,7 @@ docker compose down
 **2. Build and start in the background**
 
 ```sh
-COMPOSE_PROFILES=prod docker compose up --build -d
+COMPOSE_PROFILES=prod docker compose up --build -d --wait
 ```
 
 (Or set `COMPOSE_PROFILES=prod` in `.env` and run `docker compose up --build -d`.)
@@ -187,32 +192,46 @@ The root directory must be `server`, not the repo root with a custom Dockerfile 
 
 | Symptom | Cause / fix |
 |---|---|
-| `localhost:5173` (or `:8080`) doesn't load right after `up --build` | The first build is still running (it compiles libvips). Watch the terminal or run `docker compose ps`. The app is ready once `VITE … ready` shows |
+| `localhost:5173` (or `:8080`) doesn't load right after `up --build` | The first build is still running. Watch the terminal or run `docker compose ps`. The app is ready once `VITE … ready` shows |
 | `docker-compose: command not found` | Use `docker compose` (with a space) |
 | `no service selected` | No profile is active. Create `.env` from `.env.example` or prefix `COMPOSE_PROFILES=dev` |
-| `port is already allocated` | Something else uses `5173`, `3000` or `8080`: `bun dev` running outside Docker, or the other profile. Stop it or run `docker compose down` |
+| `port is already allocated` | Set a free host port in `.env` using `VITE_PORT`, `API_DEV_PORT` or `WEB_PORT`. Use that port in your browser. Internal ports stay the same |
 | `Cannot find module …` or sharp errors after changing dependencies | Stale `node_modules` volumes: `docker compose up --build --renew-anon-volumes` |
 | `/api/...` returns `502` | The API is down or still starting: `docker compose logs api-dev` (or `api` in prod) |
 
-**Known limitation:** inside the image, sharp currently loads its bundled libvips (8.17.x) instead of the libvips compiled in `server/Dockerfile`. HEIC files encoded with HEVC (iPhone photos) are not yet confirmed to work. Tracked in tickets 01/04 under `.scratch/batch-image-processing/`.
+**Known limitation:** the API uses the libvips binaries bundled with sharp. HEIC files encoded with HEVC (iPhone photos) are not yet confirmed to work. Tracked in tickets 01/04 under `.scratch/batch-image-processing/`.
+
+## Verify Docker end to end
+
+Run `./scripts/docker-smoke-test.sh` from the repository root with Bash and Docker Compose. It builds a separate production project on a temporary loopback port, checks the SPA and its JavaScript bundle, and sends a PNG through Caddy to Express. It verifies that the downloaded result is a 50 × 50 JPEG, then removes the test containers, volumes, networks and local images. Your running project can stay online.
 
 ## Testing and linting
 
 ```sh
-bun test:unit                 # frontend unit tests (Vitest)
+bun run test:unit run         # frontend unit tests (Vitest)
 (cd server && bun run test)   # API tests (Vitest)
+(cd server && bun run type-check)  # check the API without emitting JS
 bun run build                 # type-check + production build of the SPA
 bun lint                      # oxlint + ESLint
-./scripts/docker-smoke-test.sh  # builds the API image and runs sharp inside it
+./scripts/docker-smoke-test.sh  # verifies the production stack
 ```
+
+The Vue type check uses `scripts/vue-tsc.mjs` to load the TypeScript compiler through the file reader that `vue-tsc` modifies for Vue components. Recheck this adapter when upgrading TypeScript, Bun or `vue-tsc`.
 
 End-to-end tests ([Playwright](https://playwright.dev)):
 
 ```sh
-npx playwright install        # first run only: installs browsers
+bun --bun run playwright install        # first run only: installs browsers
 bun test:e2e                  # all e2e tests
 bun test:e2e --project=chromium
 bun test:e2e --debug
+```
+
+For a headless run with a fresh production build and dedicated ports, run:
+
+```sh
+bun run build
+CI=1 E2E_WEB_PORT=24173 E2E_API_PORT=23000 bun run test:e2e
 ```
 
 ## Editor setup

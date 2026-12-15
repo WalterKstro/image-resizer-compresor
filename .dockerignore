@@ -16,3 +16,12 @@ test-results
 *.local
 .env
 .env.*
+
+# Not needed by `vite build`: keeps edits to them from busting the COPY cache.
+**/*.md
+.impeccable
+e2e
+scripts
+playwright.config.ts
+src/**/__tests__
+server/src/**/*.test.ts

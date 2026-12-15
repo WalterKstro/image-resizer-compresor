@@ -10,8 +10,12 @@
 :{$PORT:8080} {
 	encode gzip zstd
 
-	# Health check for Railway.
-	respond /health 200
+	# Health check for Railway. Wrapped in `handle`: a bare `respond` sorts
+	# after `handle` in Caddy's directive order, so the SPA fallback below
+	# would answer /health with index.html instead.
+	handle /health {
+		respond "OK" 200
+	}
 
 	# API lives in the separate image-resizer-api service, reached over
 	# Railway private networking. Override with API_UPSTREAM if renamed.

@@ -4,3 +4,6 @@ dist
 *.tsbuildinfo
 .env
 .env.*
+
+src/**/*.test.ts
+src/testSupport.ts
