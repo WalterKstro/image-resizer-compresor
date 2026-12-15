@@ -20,22 +20,40 @@ const props = defineProps<{ disabled?: boolean }>()
 const { profiles } = useProfiles()
 const panel = useProfilesPanel()
 
-// Show the name filter only once the list is long enough to need it.
-const FILTER_THRESHOLD = 8
-const filterText = ref('')
-const showFilter = computed(() => profiles.value.length > FILTER_THRESHOLD)
+const INLINE_LIMIT = 3
+const chips = computed(() =>
+  profiles.value.map((profile) => ({
+    profile,
+    dimensions: chipLabel(profile),
+    details: profileDetails(profile),
+    selected: selectedProfileIds.value.includes(profile.id),
+  })),
+)
 
-const chips = computed(() => {
-  const needle = filterText.value.trim().toLowerCase()
-  return profiles.value
-    .filter((profile) => !needle || profile.name.toLowerCase().includes(needle))
-    .map((profile) => ({
-      profile,
-      dimensions: chipLabel(profile),
-      details: profileDetails(profile),
-      selected: selectedProfileIds.value.includes(profile.id),
-    }))
+const selected = computed(() => chips.value.filter((chip) => chip.selected))
+const summary = computed(() => {
+  const [first, second] = selected.value
+  if (!first) return 'Select Profiles'
+  if (!second) return first.profile.name + ' · ' + first.dimensions
+  return (
+    selected.value.length +
+    ' selected · ' +
+    selected.value.map((chip) => chip.profile.name).join(', ')
+  )
 })
+
+// Keep rows stationary while choosing multiple profiles.
+const pinned = ref(new Set<string>())
+const options = computed(() =>
+  profiles.value
+    .map((profile) => ({
+      id: profile.id,
+      name: profile.name,
+      details: profileDetails(profile),
+      size: profile.width + 'x' + profile.height,
+    }))
+    .sort((a, b) => Number(pinned.value.has(b.id)) - Number(pinned.value.has(a.id))),
+)
 
 // The chips are one Tab stop: arrows (and Home/End) move between them,
 // Space or Enter toggles. Tab goes on to the next control after the row.
@@ -86,41 +104,60 @@ function toggle(id: string) {
     />
 
     <template v-else>
-      <InputText
-        v-if="showFilter"
-        v-model="filterText"
-        class="chips-filter"
-        size="small"
-        placeholder="Filter Profiles"
-        aria-label="Filter Profiles by name"
-        data-testid="profile-filter"
+      <MultiSelect
+        v-if="profiles.length > INLINE_LIMIT"
+        v-model="selectedProfileIds"
+        class="profile-picker"
+        :options="options"
+        option-label="name"
+        option-value="id"
+        :aria-label="'Profiles, ' + summary"
         :disabled="disabled"
-      />
-
-      <Button
-        v-for="(chip, index) in chips"
-        :key="chip.profile.id"
-        v-tooltip.top="{ value: `${chip.profile.name} · ${chip.details}`, showDelay: 500 }"
-        type="button"
-        class="profile-chip"
-        severity="secondary"
-        size="small"
-        :outlined="!chip.selected"
-        :aria-pressed="chip.selected"
-        :data-selected="chip.selected"
-        :disabled="disabled"
-        data-testid="profile-chip"
-        :tabindex="index === activeIndex ? 0 : -1"
-        @focus="activeIndex = index"
-        @keydown="onChipKeydown($event, index)"
-        @click="toggle(chip.profile.id)"
+        :show-toggle-all="false"
+        filter
+        auto-filter-focus
+        reset-filter-on-hide
+        :filter-fields="['name', 'details', 'size']"
+        filter-placeholder="Search by name, size or format"
+        :pt="{ pcFilter: { root: { 'aria-label': 'Search Profiles' } } }"
+        scroll-height="min(19rem, 40dvh)"
+        :overlay-style="{ maxWidth: 'min(32rem, 94vw)' }"
+        @before-show="pinned = new Set(selectedProfileIds)"
       >
-        <i :class="chip.selected ? 'pi pi-check-circle' : 'pi pi-circle'" aria-hidden="true" />
-        <span class="chip-name">{{ chip.profile.name }}</span>
-        <span class="chip-dims">{{ chip.dimensions }}</span>
-      </Button>
+        <template #value>{{ summary }}</template>
+        <template #option="{ option }">
+          <span class="profile-option">
+            <strong>{{ option.name }}</strong>
+            <span class="chip-dims">{{ option.details }}</span>
+          </span>
+        </template>
+        <template #emptyfilter>No matching Profiles.</template>
+      </MultiSelect>
 
-      <p v-if="chips.length === 0" class="chips-nomatch">No Profiles match “{{ filterText }}”.</p>
+      <template v-else>
+        <Button
+          v-for="(chip, index) in chips"
+          :key="chip.profile.id"
+          v-tooltip.top="{ value: `${chip.profile.name} · ${chip.details}`, showDelay: 500 }"
+          type="button"
+          class="profile-chip"
+          severity="secondary"
+          size="small"
+          :outlined="!chip.selected"
+          :aria-pressed="chip.selected"
+          :data-selected="chip.selected"
+          :disabled="disabled"
+          data-testid="profile-chip"
+          :tabindex="index === activeIndex ? 0 : -1"
+          @focus="activeIndex = index"
+          @keydown="onChipKeydown($event, index)"
+          @click="toggle(chip.profile.id)"
+        >
+          <i :class="chip.selected ? 'pi pi-check-circle' : 'pi pi-circle'" aria-hidden="true" />
+          <span class="chip-name">{{ chip.profile.name }}</span>
+          <span class="chip-dims">{{ chip.dimensions }}</span>
+        </Button>
+      </template>
 
       <Button
         type="button"
@@ -138,17 +175,30 @@ function toggle(id: string) {
 
 <style scoped>
 .profile-chips {
+  min-width: 0;
+  flex: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }
 
-.chips-filter {
-  width: 11rem;
+.profile-picker {
+  width: min(28rem, 100%);
+  min-width: 0;
+}
+
+.profile-option {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
 }
 
 .profile-chip {
+  max-width: 100%;
   gap: 0.5rem;
 }
 
@@ -184,12 +234,6 @@ function toggle(id: string) {
 .chip-dims {
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
-  color: var(--p-text-muted-color);
-}
-
-.chips-nomatch {
-  margin: 0;
-  font-size: 0.875rem;
   color: var(--p-text-muted-color);
 }
 </style>

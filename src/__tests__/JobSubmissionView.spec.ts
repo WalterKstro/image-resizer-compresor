@@ -178,10 +178,12 @@ describe('Job bar — before Process', () => {
   })
 
   it('keeps the preview short when many Profiles are selected', async () => {
-    for (const name of ['a', 'b', 'c', 'd', 'e']) seed(name)
+    const ids = ['a', 'b', 'c', 'd', 'e'].map((name) => seed(name).id)
     mountApp()
 
-    await fillJob({ images: 2, profiles: ['a', 'b', 'c', 'd', 'e'], prefix: 'event_' })
+    await fillJob({ images: 2, profiles: [], prefix: 'event_' })
+    await wrapper.getComponent({ name: 'MultiSelect' }).setValue(ids)
+    expect(bar().text()).toContain('5 selected')
 
     expect(wrapper.find('[data-testid="filename-preview"]').text()).toBe(
       '→ a/event_1.jpg · b/event_1.jpg · c/event_1.jpg · +2 more',
