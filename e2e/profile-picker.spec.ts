@@ -35,6 +35,10 @@ for (const width of [390, 1280]) {
     await expect(rows).toHaveCount(50)
     for (const i of [0, 1]) await expect(rows.nth(i)).toHaveAttribute('aria-selected', 'true')
     await expect(rows.first()).toBeInViewport()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBe(0)
   })
 }

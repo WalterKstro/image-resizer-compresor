@@ -1,6 +1,8 @@
 # Image Resizer & Compressor
 
-A personal, self-hosted web app for batch resizing, compressing and converting images server-side, using reusable named Profiles. See `CONTEXT.md` for the domain language and `docs/adr/` for the decisions behind it.
+A personal, self-hosted web app for batch resizing, compressing and converting images server-side, with or without saved Profiles. See `CONTEXT.md` for the domain language and `docs/adr/` for the decisions behind it.
+
+Choose **Convert & compress** to keep each image’s original dimensions. Select JPEG, WebP, AVIF or PNG. Leave the adjustment unchecked to use the encoder defaults, or enable it to set quality (lossless compression effort for PNG). Lossy formats may change image quality even at default settings. Choose **Use profiles** for resizing or multiple outputs per image.
 
 ## Architecture
 

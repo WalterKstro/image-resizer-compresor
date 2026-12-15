@@ -1,4 +1,4 @@
-import { validateProfileConfig } from './profileSchema.js'
+import { validateConversion, validateProfileConfig } from './profileSchema.js'
 import { profileNameError } from './filenamePrefix.js'
 import type { NamedProfile } from './jobResult.js'
 
@@ -10,11 +10,17 @@ export function validateProfiles(profiles: unknown): string | null {
   const namedProfiles = profiles as NamedProfile[]
 
   for (const profile of namedProfiles) {
+    if (!profile || typeof profile !== 'object') return 'Invalid output settings.'
+    if ('originalSize' in profile && (profile.originalSize !== true || profiles.length !== 1)) {
+      return 'Choose either original size or resize Profiles.'
+    }
     const nameError = profileNameError(profile.name)
     if (nameError) {
       return nameError
     }
-    const configError = validateProfileConfig(profile)
+    const configError = 'originalSize' in profile
+      ? validateConversion(profile)
+      : validateProfileConfig(profile)
     if (configError) {
       return configError
     }

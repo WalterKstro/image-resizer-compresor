@@ -1,7 +1,7 @@
 import { computed, onUnmounted, ref } from 'vue'
 import { isValidFilenamePrefix } from '@shared/filenamePrefix'
 import { normalizeProfileConfig, profileConfigFrom } from '../types/profile'
-import type { Profile, ProfileConfig } from '../types/profile'
+import type { ConversionConfig, Profile, ProfileConfig } from '../types/profile'
 import { postJob, type UploadProgress } from '../utils/postJob'
 
 const POLL_INTERVAL_MS = 1000
@@ -10,7 +10,7 @@ export type JobUiStatus = 'idle' | 'submitting' | 'processing' | 'completed' | '
 
 export interface SubmitParams {
   files: File[]
-  profiles: Profile[]
+  profiles: Array<Profile | (ConversionConfig & { name: string })>
   filenamePrefix: string
 }
 
@@ -60,6 +60,7 @@ export interface JobResultInfo {
   fileCount: number
   kind: string
   filename: string
+  originalSize?: boolean
   profileNames: string[]
   filenamePrefix?: string
 }
@@ -379,10 +380,9 @@ export function useJobSubmission() {
     uiStatus.value = 'submitting'
     firstFilename = params.files[0]!.name
 
-    const payloadProfiles = params.profiles.map((profile) => ({
-      name: profile.name,
-      ...toPayloadConfig(profile),
-    }))
+    const payloadProfiles = params.profiles.map((profile) =>
+      'originalSize' in profile ? profile : { name: profile.name, ...toPayloadConfig(profile) },
+    )
 
     const formData = new FormData()
     formData.append('profiles', JSON.stringify(payloadProfiles))

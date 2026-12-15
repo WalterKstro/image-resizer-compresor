@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { PROFILE_FORMATS, type ProfileFormat } from '../types/profile'
 import ImageTray from './ImageTray.vue'
 import ProfileChips from './ProfileChips.vue'
 import { useProfiles } from '../composables/useProfiles'
@@ -35,19 +36,41 @@ const {
 const files = ref<File[]>([])
 const { selectedProfileIds, filenamePrefix } = useJobSelection()
 
-const selectedProfiles = computed(() =>
-  profiles.value.filter((profile) => selectedProfileIds.value.includes(profile.id)),
-)
+const quick = ref(false)
+const format = ref<ProfileFormat>('webp')
+const isPng = computed(() => format.value === 'png')
+const customLevel = ref(false)
+const level = ref(80)
+
+// PNG effort and lossy quality have different meanings.
+watch(isPng, () => {
+  customLevel.value = false
+  level.value = 80
+})
+
+const outputs = computed(() => {
+  if (quick.value) {
+    return [
+      {
+        name: format.value.toUpperCase(),
+        originalSize: true as const,
+        format: format.value,
+        ...(customLevel.value ? { compressionLevel: level.value } : {}),
+      },
+    ]
+  }
+  return profiles.value.filter((profile) => selectedProfileIds.value.includes(profile.id))
+})
 
 const isBusy = computed(() => uiStatus.value === 'submitting' || uiStatus.value === 'processing')
 
-const summary = computed(() => outputSummary(files.value.length, selectedProfiles.value))
+const summary = computed(() => outputSummary(files.value.length, outputs.value))
 const blocker = computed(() =>
   submitBlocker({
     imageCount: files.value.length,
-    profileCount: selectedProfiles.value.length,
+    profileCount: outputs.value.length,
     filenamePrefix: filenamePrefix.value,
-    profileNames: selectedProfiles.value.map((profile) => profile.name),
+    profileNames: outputs.value.map((profile) => profile.name),
   }),
 )
 // An empty prefix is simply not typed yet; anything else that can't be used
@@ -56,7 +79,7 @@ const prefixProblem = computed(() =>
   filenamePrefix.value === '' ? null : filenamePrefixError(filenamePrefix.value),
 )
 const previews = computed(() =>
-  filenamePreviews(filenamePrefix.value, files.value.length, selectedProfiles.value),
+  filenamePreviews(filenamePrefix.value, files.value.length, outputs.value),
 )
 
 // Up to three paths, so the line stays one line with many Profiles.
@@ -69,7 +92,7 @@ const previewText = computed(() => {
 
 // Shown while the prefix is empty: what a prefix does, in this Job's terms.
 const prefixExample = computed(() => {
-  const [first] = filenamePreviews('event_', files.value.length, selectedProfiles.value)
+  const [first] = filenamePreviews('event_', files.value.length, outputs.value)
   return `e.g. event_ → ${first}`
 })
 
@@ -125,6 +148,7 @@ const resultContents = computed(() => {
   if (!info) return ''
   const files = `${info.fileCount} ${info.fileCount === 1 ? 'file' : 'files'}`
   if (info.kind !== 'ZIP') return files
+  if (info.originalSize) return `${files} · Original dimensions`
   const folders = info.profileNames.length
   return `${files} in ${folders} Profile ${folders === 1 ? 'folder' : 'folders'}`
 })
@@ -140,7 +164,7 @@ const jobKey = computed(() =>
   JSON.stringify([
     files.value.map((file) => [file.name, file.size, file.lastModified]),
     // Settings too: editing a selected Profile makes it a different Job.
-    selectedProfiles.value.map((profile) => JSON.stringify(profile)).sort(),
+    outputs.value.map((profile) => JSON.stringify(profile)).sort(),
     filenamePrefix.value,
   ]),
 )
@@ -185,7 +209,7 @@ const availability = computed(() => {
 
 // A rejected or failed Job's message is stale as soon as the Job changes; a
 // finished Job's result stays until it is dismissed or the next Job starts.
-watch([files, selectedProfileIds, filenamePrefix], () => {
+watch(jobKey, () => {
   if (error.value) reset()
   notice.value = null
 })
@@ -214,7 +238,7 @@ const shortcutHint = isMac ? '⌘ Enter' : 'Ctrl Enter'
 async function onSubmit() {
   if (blocker.value || isBusy.value) return
   notice.value = null
-  const profilesForJob = selectedProfiles.value
+  const profilesForJob = outputs.value
   const fileCount = files.value.length * profilesForJob.length
   const single = fileCount === 1 ? profilesForJob[0]! : null
   processedKey.value = jobKey.value
@@ -227,6 +251,7 @@ async function onSubmit() {
       filename: single
         ? renderFilename(filenamePrefix.value, 1, 1, single.format)
         : renderZipFilename(filenamePrefix.value),
+      originalSize: quick.value,
       profileNames: profilesForJob.map((profile) => profile.name.trim()),
       filenamePrefix: filenamePrefix.value,
     },
@@ -321,7 +346,54 @@ async function onSubmit() {
           />
         </div>
 
-        <div class="bar-row">
+        <div class="bar-row mode-row">
+          <span class="bar-label">Mode</span>
+          <div class="mode-switch" role="group" aria-label="Processing mode">
+            <button type="button" :aria-pressed="!quick" :disabled="isBusy" @click="quick = false">
+              Use profiles
+            </button>
+            <button type="button" :aria-pressed="quick" :disabled="isBusy" @click="quick = true">
+              Convert &amp; compress
+            </button>
+          </div>
+          <small class="bar-muted" :class="{ 'profile-hint': !quick }">{{
+            quick
+              ? 'Keep each image’s original dimensions. No profile needed.'
+              : 'Resize with one or more saved profiles.'
+          }}</small>
+        </div>
+
+        <div v-if="quick" class="bar-row conversion">
+          <label for="conversion-format" class="bar-label">Output format</label>
+          <select id="conversion-format" v-model="format" :disabled="isBusy">
+            <option v-for="item in PROFILE_FORMATS" :key="item" :value="item">
+              {{ item.toUpperCase() }}
+            </option>
+          </select>
+          <label>
+            <input type="checkbox" v-model="customLevel" :disabled="isBusy" />
+            {{ isPng ? 'Adjust compression' : 'Adjust quality' }}
+          </label>
+          <label v-if="customLevel">
+            <input
+              type="range"
+              v-model.number="level"
+              min="1"
+              max="100"
+              :aria-label="isPng ? 'Compression' : 'Quality'"
+              :disabled="isBusy"
+            />
+            <output>{{ level }}%</output>
+          </label>
+          <small class="bar-muted">{{
+            isPng
+              ? 'Lossless PNG. Higher compression takes longer.'
+              : customLevel
+                ? 'Lower quality usually means smaller files.'
+                : 'Uses the format’s default quality.'
+          }}</small>
+        </div>
+        <div v-else class="bar-row">
           <span class="bar-label">Profiles</span>
           <ProfileChips v-model:selected-profile-ids="selectedProfileIds" :disabled="isBusy" />
         </div>
@@ -454,6 +526,65 @@ async function onSubmit() {
   display: flex;
   align-items: center;
   gap: 0.75rem 1rem;
+}
+
+.mode-switch {
+  display: inline-flex;
+  padding: 0.2rem;
+  border-radius: 0.6rem;
+  background: var(--p-content-hover-background);
+}
+
+.mode-switch button {
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--p-text-muted-color);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mode-switch button[aria-pressed='true'] {
+  background: var(--p-primary-color);
+  color: var(--p-primary-contrast-color);
+}
+
+.mode-switch button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.conversion {
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+}
+
+.conversion select {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--p-form-field-border-color);
+  border-radius: var(--p-content-border-radius);
+  background: var(--p-content-background);
+  font: inherit;
+  color: inherit;
+}
+
+.conversion label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.conversion input {
+  margin: 0;
+  accent-color: var(--p-primary-color);
+}
+
+.conversion output {
+  min-width: 3rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .bar-label {
@@ -659,6 +790,20 @@ async function onSubmit() {
 }
 
 @media (max-width: 52rem) {
+  .mode-row .bar-label,
+  .profile-hint {
+    display: none;
+  }
+
+  .mode-switch {
+    width: 100%;
+  }
+
+  .mode-switch button {
+    flex: 1 0 auto;
+    padding-inline: 0.4rem;
+  }
+
   /* On a phone a pinned bar would cover half the light table. */
   .job-bar {
     position: static;

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
 import sharp from 'sharp'
 import { createApp } from './app.js'
-import { buildJobForm, startTestServer, submitAndAwaitResult } from './testSupport.js'
+import { buildJobForm, pngBuffer, startTestServer, submitAndAwaitJob, submitAndAwaitResult, submitJob } from './testSupport.js'
 
 let server: Server
 let baseUrl: string
@@ -144,4 +144,37 @@ describe('Animated input flattening', () => {
     expect(data[0]).toBeGreaterThan(200) // red channel: first frame was red, not blue
     expect(data[2]).toBeLessThan(50)
   })
+})
+
+describe('Original-size conversion', () => {
+  const conversion = { originalSize: true, name: 'WEBP', format: 'webp' }
+
+  it('keeps each input size and uses encoder defaults when quality is omitted', async () => {
+    const inputs = [await pngBuffer(41, 23), await pngBuffer(13, 57)]
+    const zip = await submitAndAwaitJob(baseUrl, buildJobForm({
+      profiles: [conversion],
+      filenamePrefix: 'photo_',
+      images: inputs.map((input, i) => ({ blob: new Blob([input]), filename: `${i}.png` })),
+    }))
+    for (const [i, input] of inputs.entries()) {
+      const output = await zip.file(`WEBP/photo_${i + 1}.webp`)!.async('nodebuffer')
+      expect(output).toEqual(await sharp(input).webp().toBuffer())
+    }
+  })
+
+  it('applies a custom quality without resizing', async () => {
+    const input = await pngBuffer(75, 23)
+    const output = await submitAndAwaitResult(baseUrl, buildJobForm({
+      profiles: [{ ...conversion, compressionLevel: 39 }],
+      images: [{ blob: new Blob([input]), filename: 'test.png' }],
+    }))
+    expect(output.buffer).toEqual(await sharp(input).webp({ quality: 39 }).toBuffer())
+  })
+
+  it.each([{ width: 2 }, { compressionLevel: 0 }, { compressionLevel: 101 }, { format: 'gif' }])(
+    'rejects invalid settings %j', async (override) => {
+      const form = buildJobForm({ profiles: [{ ...conversion, ...override }] })
+      expect((await submitJob(baseUrl, form)).status).toBe(400)
+    },
+  )
 })

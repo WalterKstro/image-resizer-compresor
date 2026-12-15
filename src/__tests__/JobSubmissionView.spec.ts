@@ -479,3 +479,31 @@ describe('Job bar — keyboard', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 })
+
+describe('Original-size conversion', () => {
+  it('ignores selected profiles while converting and restores them when switching back', async () => {
+    seed('web')
+    mountApp()
+    await fillJob()
+    const modes = bar().findAll('.mode-switch button')
+    await modes[1]!.trigger('click')
+    expect(bar().text()).toContain('2 images → 2 WEBP files · ZIP')
+    expect(bar().find('input[type="range"]').exists()).toBe(false)
+    await bar().find('input[type="checkbox"]').setValue(true)
+    await bar().find('input[type="range"]').setValue('55')
+    await bar().find('select').setValue('png')
+    expect(bar().text()).toContain('Lossless PNG')
+    expect(bar().find('input[type="range"]').exists()).toBe(false)
+
+    stubJobApi({ status: 'completed', progress: { done: 2, total: 2 }, failureCount: 0 })
+    await process()
+    const body = vi.mocked(fetch).mock.calls[0]![1]!.body as FormData
+    expect(JSON.parse(String(body.get('profiles')))).toEqual([
+      { originalSize: true, name: 'PNG', format: 'png' },
+    ])
+    expect(bar().text()).toContain('2 files · Original dimensions')
+    await modes[0]!.trigger('click')
+    expect(chip('web').attributes('aria-pressed')).toBe('true')
+    expect(useProfiles().profiles.value).toHaveLength(1)
+  })
+})

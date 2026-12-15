@@ -8,7 +8,7 @@
 import type { ProfileConfig as WireProfileConfig, FitMode } from '@shared/profileSchema'
 import { DEFAULT_PAD_COLOR } from '@shared/profileSchema'
 
-export type { FitMode, ProfileFormat } from '@shared/profileSchema'
+export type { ConversionConfig, FitMode, ProfileFormat } from '@shared/profileSchema'
 export {
   FIT_MODES,
   PROFILE_FORMATS,

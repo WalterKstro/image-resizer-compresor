@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
 import { processImageForProfile } from './imageProcessing.js'
-import type { ProfileConfig } from './profileSchema.js'
+import type { ConversionConfig, ProfileConfig } from './profileSchema.js'
 import { renderFilename, renderZipFilename } from './filenamePrefix.js'
 
 // The pure core of a Job run: images + Profiles + Filename Prefix in, the Job
@@ -11,9 +11,7 @@ import { renderFilename, renderZipFilename } from './filenamePrefix.js'
 // The Job Result is the output image itself when the Job is exactly one image
 // against one Profile (ticket 14); otherwise it is a ZIP of every output.
 
-export interface NamedProfile extends ProfileConfig {
-  name: string
-}
+export type NamedProfile = (ProfileConfig | ConversionConfig) & { name: string }
 
 export interface JobImage {
   buffer: Buffer

@@ -87,3 +87,29 @@ test('downloads the image itself, not a ZIP, when the Job is one image against o
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe('single_1.jpg')
 })
+
+test('converts without a saved profile on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Convert & compress' }).click()
+  await page.getByTestId('job-file-input').setInputFiles({
+    name: 'photo.png',
+    mimeType: 'image/png',
+    buffer: PNG_1PX,
+  })
+  await page.getByLabel('Output format').selectOption('jpeg')
+  await page.getByLabel('Adjust quality').check()
+  await page.getByRole('slider').press('ArrowLeft')
+  await expect(page.getByTestId('job-bar')).toContainText('79%')
+  await page.locator('input[name="filenamePrefix"]').fill('quick_')
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBe(0)
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Process', exact: true }).click()
+  expect((await download).suggestedFilename()).toBe('quick_1.jpg')
+  await page.getByRole('button', { name: 'Use profiles' }).click()
+  await expect(page.getByRole('button', { name: 'Create your first Profile' })).toBeVisible()
+})

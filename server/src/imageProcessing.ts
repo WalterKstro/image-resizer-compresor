@@ -1,5 +1,5 @@
 import sharp from 'sharp'
-import type { ProfileConfig, ProfileFormat } from './profileSchema.js'
+import type { ConversionConfig, ProfileConfig, ProfileFormat } from './profileSchema.js'
 
 export async function resizeImage(input: Buffer, width: number, height: number): Promise<Buffer> {
   return sharp(input).resize(width, height).toBuffer()
@@ -51,8 +51,10 @@ function resizeOptions(profile: ProfileConfig): sharp.ResizeOptions {
 // compressionLevel is a single 0-100 dial: passed straight through as
 // `quality` for lossy formats (JPEG/WebP/AVIF), and scaled to PNG's 0-9 zlib
 // `compressionLevel` (effort, not visual quality — PNG is always lossless).
-export async function processImageForProfile(input: Buffer, profile: ProfileConfig): Promise<Buffer> {
-  const pipeline = sharp(input).autoOrient().resize(resizeOptions(profile))
+export async function processImageForProfile(input: Buffer, profile: ProfileConfig | ConversionConfig): Promise<Buffer> {
+  const pipeline = sharp(input).autoOrient()
+  if (!('originalSize' in profile)) pipeline.resize(resizeOptions(profile))
+  if (profile.compressionLevel === undefined) return pipeline.toFormat(profile.format).toBuffer()
 
   if (profile.format === 'png') {
     const compressionLevel = Math.round((profile.compressionLevel / 100) * 9)

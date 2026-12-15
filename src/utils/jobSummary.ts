@@ -6,7 +6,7 @@
 import { filenamePrefixError, renderFilename } from '@shared/filenamePrefix'
 import type { ProfileFormat } from '../types/profile'
 
-type HasFormat = { format: ProfileFormat }
+type HasFormat = { format: ProfileFormat; originalSize?: true }
 
 const plural = (count: number, singular: string, pluralForm = `${singular}s`) =>
   `${count} ${count === 1 ? singular : pluralForm}`
@@ -15,6 +15,10 @@ export function outputSummary(imageCount: number, profiles: HasFormat[]): string
   if (imageCount === 0 || profiles.length === 0) return null
   const fileCount = imageCount * profiles.length
   const kind = fileCount === 1 ? profiles[0]!.format.toUpperCase() : 'ZIP'
+  if (profiles[0]!.originalSize) {
+    const files = plural(fileCount, profiles[0]!.format.toUpperCase() + ' file')
+    return `${plural(imageCount, 'image')} → ${files}${kind === 'ZIP' ? ' · ZIP' : ''}`
+  }
   return `${plural(imageCount, 'image')} × ${plural(profiles.length, 'Profile')} → ${plural(fileCount, 'file')} · ${kind}`
 }
 

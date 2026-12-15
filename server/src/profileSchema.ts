@@ -34,6 +34,29 @@ export interface ProfileConfig {
   compressionLevel: number
 }
 
+// A one-off conversion has no resize settings. Omit compressionLevel to
+// use the output encoder's default.
+export interface ConversionConfig {
+  originalSize: true
+  format: ProfileFormat
+  compressionLevel?: number
+}
+
+export function validateConversion(config: ConversionConfig): string | null {
+  if (['width', 'height', 'fit', 'padColor'].some(key => key in config)) {
+    return 'Original size cannot be combined with resize settings.'
+  }
+  if (!isProfileFormat(config.format)) {
+    return `Format must be one of: ${PROFILE_FORMATS.join(', ')}.`
+  }
+  const level = config.compressionLevel
+  const min = config.format === 'png' ? 0 : 1
+  if (level !== undefined && (!Number.isInteger(level) || level < min || level > 100)) {
+    return `Compression level must be a whole number from ${min} to 100.`
+  }
+  return null
+}
+
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
 
 export function isValidPadColor(value: string): boolean {
