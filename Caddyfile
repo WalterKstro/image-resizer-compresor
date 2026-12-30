@@ -10,6 +10,10 @@
 :{$PORT:8080} {
 	encode gzip zstd
 
+	# Password protection, written by docker/web-start.sh when APP_PASSWORD is
+	# set. The glob matches nothing otherwise, which leaves the app open.
+	import /config/auth*.caddy
+
 	# Health check for Railway. Wrapped in `handle`: a bare `respond` sorts
 	# after `handle` in Caddy's directive order, so the SPA fallback below
 	# would answer /health with index.html instead.

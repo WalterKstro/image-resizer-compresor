@@ -44,6 +44,8 @@ cp .env.example .env
 | `WEB_PORT` | `8080` | docker compose | Host port for Caddy in production |
 | `VITE_PORT` | `5173` | docker compose | Host port for Vite in development |
 | `API_DEV_PORT` | `3000` | docker compose | Host port for direct API access in development |
+| `APP_USER` | `admin` | web (prod) | User name for the password prompt |
+| `APP_PASSWORD` | none | web (prod) | Password for the whole app. Without it, the app is open to anyone who can reach it |
 | `API_MEM_LIMIT` | `2g` | docker compose | Memory cap for the API container |
 | `MAX_FILE_COUNT` | `200` | api | Max images per Job |
 | `MAX_FILE_SIZE_BYTES` | `52428800` (50 MB) | api | Max size per image |
@@ -165,32 +167,34 @@ The containers restart automatically (`restart: unless-stopped`). The API only a
 
 ### Deploying to a server with Docker
 
-The `prod` profile is the deployment: the same two containers run on any server with Docker. A reverse proxy in front of them provides HTTPS and the password.
+The `prod` profile is the deployment: the same two containers run on any server with Docker. A reverse proxy in front of them provides HTTPS.
 
 **1. Configure.** Set these variables in `.env` on the server, or in the environment settings of the tool that runs Compose:
 
 ```sh
 COMPOSE_PROFILES=prod
+APP_USER=your-name
+APP_PASSWORD=your-password
 WEB_PORT=127.0.0.1:8080
 API_MEM_LIMIT=2g
 MAX_FILE_COUNT=25
 MAX_FILE_SIZE_BYTES=26214400
 ```
 
-- `WEB_PORT=127.0.0.1:8080` publishes Caddy on the server's loopback address only. With plain `8080` the app is reachable on the server's public IP, without HTTPS or a password, even if a firewall such as UFW blocks the port.
+- `APP_PASSWORD` makes the browser ask for a user name and password (HTTP basic auth). Everything needs it except `/health`. Use letters, numbers and hyphens, because Compose interprets symbols like `$`. To change it, edit the variable and start the stack again. If it's missing, the app is open and the `web` logs show a warning.
+- `WEB_PORT=127.0.0.1:8080` publishes Caddy on the server's loopback address only. With plain `8080` the app is reachable on the server's public IP, without HTTPS, even if a firewall such as UFW blocks the port.
 - `API_MEM_LIMIT` is a ceiling, not a reservation: the API idles at around 30 MB. Uploads and finished results are held in memory, so the ceiling and the `MAX_*` limits go together. Converting 20 MB photos at their original size, two batches in a row peaked at 1.5 GB with 25 photos each and 2.7 GB with 50, so use `4g` for batches of 50. More Profiles per Job need more. A batch that exceeds the ceiling kills the API and loses every Job.
 
 **2. Build and start**
 
 ```sh
 docker compose up --build -d --wait
-curl http://127.0.0.1:8080/api/health    # {"status":"ok"}
+curl -u your-name http://127.0.0.1:8080/api/health    # asks for the password, then {"status":"ok"}
 ```
 
 **3. Put a reverse proxy in front.** It must:
 
 - Terminate HTTPS and forward to Caddy: `127.0.0.1:8080` from the host, or `web:8080` from a container on a shared Docker network.
-- Ask for a password (HTTP basic auth). The app has no accounts (ADR-0002).
 - Allow slow uploads. Traefik stops reading a request after 60 seconds by default. Raise it on the HTTPS entry point: `transport.respondingTimeouts.readTimeout: 600s`.
 
 **4. Update**
@@ -241,7 +245,7 @@ The root directory must be `server`, not the repo root with a custom Dockerfile 
 
 ## Verify Docker end to end
 
-Run `./scripts/docker-smoke-test.sh` from the repository root with Bash and Docker Compose. It builds a separate production project on a temporary loopback port, checks the SPA and its JavaScript bundle, and sends a PNG through Caddy to Express. It verifies that the downloaded result is a 50 × 50 JPEG, then removes the test containers, volumes, networks and local images. Your running project can stay online.
+Run `./scripts/docker-smoke-test.sh` from the repository root with Bash and Docker Compose. It builds a separate production project on a temporary loopback port, checks the SPA and its JavaScript bundle, and sends a PNG through Caddy to Express. It verifies that the password is required and that the downloaded result is a 50 × 50 JPEG, then removes the test containers, volumes, networks and local images. Your running project can stay online.
 
 ## Testing and linting
 

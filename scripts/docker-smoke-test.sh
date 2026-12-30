@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 export COMPOSE_PROFILES=prod WEB_PORT=127.0.0.1:0
+export APP_USER=smoke APP_PASSWORD=smoke-password
 compose=(docker compose -p "resizer-smoke-$$")
 cleanup() {
   if [[ $? != 0 ]]; then
@@ -20,12 +21,24 @@ import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import sharp from 'sharp'
 
+const authorization = 'Basic ' + btoa('smoke:smoke-password')
 async function request(path, options) {
   const response = await fetch('http://web:8080' + path, {
-    signal: AbortSignal.timeout(10000), ...options,
+    signal: AbortSignal.timeout(10000), headers: { authorization }, ...options,
   })
   if (!response.ok) throw Error(path + ' ' + response.status + ' ' + await response.text())
   return response
+}
+
+// Everything but the health check needs the password.
+for (const [path, headers, status] of [
+  ['/', {}, 401],
+  ['/api/health', {}, 401],
+  ['/api/health', { authorization: 'Basic ' + btoa('smoke:wrong') }, 401],
+  ['/health', {}, 200],
+]) {
+  const response = await fetch('http://web:8080' + path, { headers, signal: AbortSignal.timeout(10000) })
+  assert.equal(response.status, status, path)
 }
 
 const html = await (await request('/')).text()
@@ -55,5 +68,5 @@ for (let attempt = 0; ; attempt++) {
 const result = await request(path + '/download')
 const { width, height, format } = await sharp(Buffer.from(await result.arrayBuffer())).metadata()
 assert.deepEqual([width, height, format], [50, 50, 'jpeg'])
-console.log('Passed: Vue assets, Caddy proxy, API and PNG to 50x50 JPEG conversion.')
+console.log('Passed: password, Vue assets, Caddy proxy, API and PNG to 50x50 JPEG conversion.')
 JS

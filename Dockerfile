@@ -36,6 +36,8 @@ RUN apk add --no-cache --virtual .setcap libcap-setcap \
   && addgroup -S caddy && adduser -S -G caddy -H -s /sbin/nologin caddy \
   && chown -R caddy:caddy /data /config
 COPY Caddyfile /etc/caddy/Caddyfile
+COPY docker/web-start.sh /usr/local/bin/web-start.sh
 COPY --from=build /app/dist /app/dist
 USER caddy
 EXPOSE 8080
+CMD ["sh", "/usr/local/bin/web-start.sh"]
