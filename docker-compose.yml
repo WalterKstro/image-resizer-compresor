@@ -39,8 +39,12 @@ services:
     expose:
       - "3000"
     # Internal network only: no host port, no internet egress (ADR-0011).
+    # The alias gives web an unambiguous upstream: a host platform may attach
+    # web to a network shared with other apps that also have an `api` service.
     networks:
-      - backend
+      backend:
+        aliases:
+          - image-resizer-api
     restart: unless-stopped
 
   web:
@@ -49,7 +53,7 @@ services:
       context: .
       target: runtime
     environment:
-      API_UPSTREAM: api:3000
+      API_UPSTREAM: image-resizer-api:3000
     ports:
       - "${WEB_PORT:-8080}:8080"
     networks:

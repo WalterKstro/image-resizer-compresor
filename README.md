@@ -163,6 +163,44 @@ COMPOSE_PROFILES=prod docker compose down
 
 The containers restart automatically (`restart: unless-stopped`). The API only accepts traffic through Caddy. `localhost:3000` is **not** reachable in this profile.
 
+### Deploying to a server with Docker
+
+The `prod` profile is the deployment: the same two containers run on any server with Docker. A reverse proxy in front of them provides HTTPS and the password.
+
+**1. Configure.** Set these variables in `.env` on the server, or in the environment settings of the tool that runs Compose:
+
+```sh
+COMPOSE_PROFILES=prod
+WEB_PORT=127.0.0.1:8080
+API_MEM_LIMIT=2g
+MAX_FILE_COUNT=25
+MAX_FILE_SIZE_BYTES=26214400
+```
+
+- `WEB_PORT=127.0.0.1:8080` publishes Caddy on the server's loopback address only. With plain `8080` the app is reachable on the server's public IP, without HTTPS or a password, even if a firewall such as UFW blocks the port.
+- `API_MEM_LIMIT` is a ceiling, not a reservation: the API idles at around 30 MB. Uploads and finished results are held in memory, so the ceiling and the `MAX_*` limits go together. Converting 20 MB photos at their original size, two batches in a row peaked at 1.5 GB with 25 photos each and 2.7 GB with 50, so use `4g` for batches of 50. More Profiles per Job need more. A batch that exceeds the ceiling kills the API and loses every Job.
+
+**2. Build and start**
+
+```sh
+docker compose up --build -d --wait
+curl http://127.0.0.1:8080/api/health    # {"status":"ok"}
+```
+
+**3. Put a reverse proxy in front.** It must:
+
+- Terminate HTTPS and forward to Caddy: `127.0.0.1:8080` from the host, or `web:8080` from a container on a shared Docker network.
+- Ask for a password (HTTP basic auth). The app has no accounts (ADR-0002).
+- Allow slow uploads. Traefik stops reading a request after 60 seconds by default. Raise it on the HTTPS entry point: `transport.respondingTimeouts.readTimeout: 600s`.
+
+**4. Update**
+
+```sh
+git pull && docker compose up --build -d --wait
+```
+
+Recreating the API container drops running Jobs and results that haven't been downloaded. Profiles aren't affected, but they belong to the browser and the domain: they don't follow the app to a new domain.
+
 ### Deploying to Railway
 
 The app runs as **two Railway services** from this repository, linked by Railway private networking.
